@@ -1,19 +1,25 @@
 """Rulare lunară DGPCI (GitHub Actions).
 
-1. Citește lista statisticilor DGPCI și găsește lunile noi (după ultima lună din db/).
-2. Descarcă arhiva, verifică mărimea și luna, o extrage, o procesează (parse.py) și face controlul cu ACEA.
+1. Ia arhivele încărcate de mână în dgpci/incarcare/ (arhiva DGPCI .zip/.rar sau fișierele Excel ale lunii).
+   DGPCI blochează descărcarea de pe serverele GitHub (HTTP 403), așa că aceasta e calea principală.
+   Încearcă și lista DGPCI; dacă e blocată, continuă doar cu ce e în dgpci/incarcare/.
+2. Extrage arhiva, verifică luna și fișierele, o procesează (parse.py) și face controlul cu ACEA.
 3. Reconstruiește datele aplicației (../data/dgpci.json) și Excelul.
 4. Trimite în Google Drive / Google Sheets prin Apps Script (dacă sunt setate GAS_URL și GAS_TOKEN):
    arhiva originală, foaia lunii în baza de date Sheets și Excelul complet.
 Argumente: --backfill  -> retrimite în Drive/Sheets toate lunile, nu doar cele noi.
            --force YYYYMM -> reprocesează o lună.
 Iese cu cod != 0 la orice eroare de control, ca GitHub să trimită e-mail de eșec.
+La rularea programată, din ziua 3 a lunii, iese tot cu eroare (= e-mail de reamintire) dacă luna trecută lipsește.
 """
-import base64, datetime, glob, json, os, re, subprocess, sys, zipfile
+import base64, datetime, glob, json, os, re, shutil, subprocess, sys, zipfile
 import requests
 import pandas as pd
 
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
+from parse import FILES  # noqa: E402
+INBOX = 'incarcare'
+KEEP = {'readme.md', '.gitkeep'}
 BASE = 'https://dgpci.mai.gov.ro'
 MONTHS = {'ianuarie': 1, 'februarie': 2, 'martie': 3, 'aprilie': 4, 'mai': 5, 'iunie': 6, 'iulie': 7,
           'august': 8, 'septembrie': 9, 'octombrie': 10, 'noiembrie': 11, 'decembrie': 12}
@@ -34,10 +40,15 @@ def dgpci_list():
     items = {}
     this_year = datetime.date.today().year
     for y in (this_year - 1, this_year):
-        r = requests.post(BASE + '/drpciv-api/readNewsMedia', timeout=60,
-                          json={'language': 'RO', 'page': 1, 'maxrows': 40, 'category': 'statistica', 'year': y})
+        try:
+            r = requests.post(BASE + '/drpciv-api/readNewsMedia', timeout=60,
+                              json={'language': 'RO', 'page': 1, 'maxrows': 40, 'category': 'statistica', 'year': y})
+        except requests.RequestException as e:
+            log(f'DGPCI nu răspunde ({type(e).__name__}); folosesc doar fișierele din dgpci/{INBOX}/')
+            return {}
         if r.status_code != 200:
-            raise SystemExit(f'DGPCI lista {y}: HTTP {r.status_code} {r.text[:300]}')
+            log(f'DGPCI nu permite descărcarea automată (HTTP {r.status_code}); folosesc doar fișierele din dgpci/{INBOX}/')
+            return {}
         for d in r.json()['data']['news']:
             ro = next((i for i in d['i18n'] if i['language'] == 'RO'), None)
             if not ro or not ro.get('files'):
@@ -52,22 +63,68 @@ def dgpci_list():
     return items
 
 
-def extract(ym, path, ext):
-    out = f'raw/{ym}'
+def unpack(path, out, ext):
     os.makedirs(out, exist_ok=True)
     if ext == 'zip':
         with zipfile.ZipFile(path) as z:
             z.extractall(out)
-            names = z.namelist()
-    elif ext == 'rar':
+            return z.namelist()
+    if ext == 'rar':
         r = subprocess.run(['node', 'tools/unrar.mjs', path, out], capture_output=True, text=True, check=True)
-        names = [l.split(' ')[0] for l in r.stdout.splitlines()]
-    else:
-        raise SystemExit(f'Format necunoscut pentru {ym}: {ext}')
+        return [l.split(' ')[0] for l in r.stdout.splitlines()]
+    raise SystemExit(f'Format necunoscut: {os.path.basename(path)}')
+
+
+def extract(ym, path, ext):
+    names = unpack(path, f'raw/{ym}', ext)
     xl = [os.path.basename(n) for n in names if n.lower().endswith(('.xlsx', '.xls'))]
     bad = [n for n in xl if not n.startswith(ym)]
     if not xl or bad:
         raise SystemExit(f'Arhiva pentru {ym} nu conține fișierele lunii (găsit: {xl[:5]})')
+
+
+def inbox():
+    """Fișierele urcate în dgpci/incarcare/: arhiva DGPCI (.zip/.rar) sau Excelurile lunii (AAAALL_*.xlsx)."""
+    files = sorted(p for p in glob.glob(f'{INBOX}/**/*', recursive=True)
+                   if os.path.isfile(p) and os.path.basename(p).lower() not in KEEP)
+    found = {}
+    for p in files:
+        name, ext = os.path.basename(p), p.rsplit('.', 1)[-1].lower()
+        if ext in ('zip', 'rar'):
+            tmp = f'raw/_tmp/{name}'
+            shutil.rmtree(tmp, ignore_errors=True)
+            unpack(p, tmp, ext)
+            xls = glob.glob(f'{tmp}/**/*.xls*', recursive=True)
+        elif ext in ('xlsx', 'xls'):
+            xls = [p]
+        else:
+            raise SystemExit(f'Fișier necunoscut în dgpci/{INBOX}/: {name}. '
+                             'Pune doar arhiva lunii de pe DGPCI (.zip sau .rar) sau fișierele ei Excel.')
+        yms = set()
+        for x in xls:
+            m = re.match(r'^(20\d{2})(0[1-9]|1[0-2])_', os.path.basename(x))
+            if m:
+                ym = m.group(1) + m.group(2)
+                yms.add(ym)
+                os.makedirs(f'raw/{ym}', exist_ok=True)
+                shutil.copy(x, f'raw/{ym}/{os.path.basename(x)}')
+        if not yms:
+            raise SystemExit(f'{name}: nu conține fișierele DGPCI ale unei luni (nume de forma AAAALL_Autotractoare.xlsx).')
+        if ext in ('zip', 'rar') and len(yms) == 1:
+            shutil.copy(p, f'raw/DGPCI_{min(yms)}.{ext}')
+        for ym in yms:
+            found.setdefault(ym, []).append(p)
+    for ym in sorted(found):
+        if ym < '202301':
+            raise SystemExit(f'Luna {ym} este mai veche decât ianuarie 2023; nu o procesez.')
+        have = {os.path.basename(x) for x in glob.glob(f'raw/{ym}/**/*.xlsx', recursive=True)}
+        need = [f'{ym}_{k}.xlsx' for k in FILES] + [f'{ym}_Acea.xlsx']
+        missing = [n for n in need if n not in have]
+        if missing:
+            raise SystemExit(f'Luna {ym}: lipsesc fișierele {", ".join(missing)}. '
+                             'Încarcă arhiva completă a lunii de pe DGPCI.')
+        log(f'{ym}: găsit în dgpci/{INBOX}/ ({", ".join(os.path.basename(p) for p in found[ym])})')
+    return found
 
 
 def qc(ym):
@@ -122,12 +179,19 @@ def sheet_rows(ym):
 
 
 def main():
-    items = dgpci_list()
-    done = sorted(os.path.basename(p)[4:10] for p in glob.glob('db/rec_*.parquet'))
-    new = sorted(ym for ym in items if ym >= '202301' and (ym not in done or ym == FORCE))
-    log(f'DGPCI: {len(items)} luni listate; ultima procesată {done[-1] if done else "-"}; noi: {new or "niciuna"}')
     os.makedirs('raw', exist_ok=True)
-    for ym in new:
+    items = dgpci_list()
+    local = inbox()
+    done = sorted(os.path.basename(p)[4:10] for p in glob.glob('db/rec_*.parquet'))
+    remote = sorted(ym for ym in items if ym >= '202301' and (ym not in done or ym == FORCE) and ym not in local)
+    new = sorted(set(remote) | set(local))
+    log(f'DGPCI: {len(items)} luni listate, {len(local)} încărcate de mână; ultima procesată '
+        f'{done[-1] if done else "-"}; noi: {new or "niciuna"}')
+    for ym in sorted(local):
+        subprocess.run([sys.executable, 'parse.py', ym], check=True)
+        state['pub'][ym] = state['pub'].get(ym) or datetime.date.today().isoformat()
+        log(f'{ym}: procesat din dgpci/{INBOX}/')
+    for ym in remote:
         it = items[ym]
         path = f'raw/DGPCI_{ym}.{it["ext"]}'
         r = requests.get(it['url'], timeout=600)
@@ -146,6 +210,11 @@ def main():
     if new or BACKFILL or not os.path.exists('db/all_new.parquet'):
         subprocess.run([sys.executable, 'build_data.py'], check=True)
     if new:
+        old = set(json.load(open('../data/dgpci.json')).get('months', [])) if os.path.exists('../data/dgpci.json') else set()
+        lost = sorted(old - set(json.load(open('out/dgpci.json'))['months']))
+        if lost:
+            raise SystemExit(f'Nu public: din aplicație ar dispărea lunile {", ".join(lost)}, care nu sunt în baza dgpci/db. '
+                             f'Încarcă în dgpci/{INBOX}/ și arhivele acestor luni.')
         os.replace('out/dgpci.json', '../data/dgpci.json')
         sw = open('../service-worker.js').read()
         v = int(re.search(r'foton-agenti-v(\d+)', sw).group(1))
@@ -174,10 +243,33 @@ def main():
         log('Excel complet actualizat în Drive')
     elif to_send:
         log('ATENȚIE: GAS_URL/GAS_TOKEN nu sunt setate; nimic nu a fost trimis în Drive/Sheets')
+    for p in sorted({p for ps in local.values() for p in ps}):
+        os.remove(p)
+        log(f'Șters din dgpci/{INBOX}/ după procesare: {os.path.basename(p)}')
     state['last_run'] = datetime.datetime.utcnow().isoformat(timespec='seconds') + 'Z'
     json.dump(state, open('state.json', 'w'), indent=1)
+    reminder()
     with open(os.environ.get('GITHUB_STEP_SUMMARY', '/dev/null'), 'a') as f:
         f.write('\n'.join('- ' + s for s in summary) + '\n')
+
+
+LUNI = ['', 'ianuarie', 'februarie', 'martie', 'aprilie', 'mai', 'iunie', 'iulie', 'august', 'septembrie',
+        'octombrie', 'noiembrie', 'decembrie']
+
+
+def reminder():
+    """La rularea programată, din ziua 3: dacă lipsește luna trecută, eșuează ca GitHub să trimită e-mail."""
+    today = datetime.date.today()
+    if os.environ.get('GITHUB_EVENT_NAME') != 'schedule' or today.day < 3:
+        return
+    prev = today.replace(day=1) - datetime.timedelta(days=1)
+    ym = f'{prev.year}{prev.month:02d}'
+    if not os.path.exists(f'db/rec_{ym}.parquet'):
+        with open(os.environ.get('GITHUB_STEP_SUMMARY', '/dev/null'), 'a') as f:
+            f.write('\n'.join('- ' + s for s in summary) + '\n')
+        raise SystemExit(f'Reamintire: lipsesc datele DGPCI pentru {LUNI[prev.month]} {prev.year}. '
+                         f'Descarcă arhiva lunii de pe dgpci.mai.gov.ro (Statistici) și urc-o în dgpci/{INBOX}/ '
+                         'din GitHub (Add file → Upload files). Restul se face automat.')
 
 
 if __name__ == '__main__':

@@ -1,7 +1,10 @@
 name: Piața DGPCI – actualizare lunară
 on:
+  push:
+    branches: [main]
+    paths: ['dgpci/incarcare/**']   # pornește singur când urci arhiva lunii în dgpci/incarcare
   schedule:
-    - cron: '17 6 1-10 * *'   # zilnic în zilele 1–10, 08:17 ora României (iarna)
+    - cron: '17 6 1-10 * *'   # zilnic în zilele 1–10, 08:17 ora României (iarna); din ziua 3 trimite reamintire dacă lipsește luna
   workflow_dispatch:
     inputs:
       backfill:
@@ -23,6 +26,8 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -47,6 +52,8 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data/dgpci.json service-worker.js dgpci/db dgpci/state.json
+          git add -A dgpci/incarcare
           if git diff --cached --quiet; then echo "Nimic nou de publicat."; exit 0; fi
           git commit -m "Piața DGPCI: date actualizate automat"
+          git pull --rebase -q origin main
           git push

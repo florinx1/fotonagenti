@@ -71,6 +71,7 @@ Aplicația PWA „Foton by Inter Cargo” (repo `florinx1/fotonagenti`) este fol
 ## Piața vehiculelor comerciale (DGPCI)
 - `piata.html`: pagina „Piața Auto România – analiză” (tile pe ecranul principal). Citește `data/dgpci.json` (sau `APP_CONFIG.DGPCI_URL`, dacă e setat).
 - `data/dgpci.json` este generat automat de GitHub Actions (`.github/workflows/dgpci-lunar.yml`, zilnic în zilele 1–10) cu scripturile din `dgpci/` (`monthly.py` → `parse.py`, `acea.py`, `build_data.py`, `build_xlsx.py`). Istoricul e în `dgpci/db/rec_YYYYMM.parquet`. Nu edita JSON-ul de mână.
+- DGPCI blochează descărcarea de pe serverele GitHub (HTTP 403). Nu ocoli blocajul. Florin urcă arhiva lunii (sau Excelurile ei) în `dgpci/incarcare/`; workflow-ul pornește singur la push, verifică fișierele și ACEA, publică și șterge arhiva. Din ziua 3, rularea programată eșuează (e-mail de reamintire) dacă lipsește luna trecută. Publicarea se oprește dacă din aplicație ar dispărea luni care nu sunt în `dgpci/db`.
 - Arhivele originale, Excelul complet și baza Google Sheets ajung în Google Drive-ul lui Florin prin Apps Script (secretele GitHub `GAS_URL`, `GAS_TOKEN`). Codul Apps Script nu e în repo (conține parola).
 - Conține vehicule noi plus vehicule înscrise ca uzate, dar cu prima înmatriculare în același an (filtrul „Tip înmatriculare”), din categoriile N1/N2/N3, M2/M3, speciale și remorci. Fără autoturisme M1.
 - **Briefingul comercial FOTON NU apare în aplicație.** Se trimite doar pe e-mail lui Florin și lui Alex.
