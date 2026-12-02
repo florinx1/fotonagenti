@@ -29,7 +29,8 @@ const COLS = ['nr','data','valabilaPana','vanzator','client','cui','telefon','em
   'vanzatorUser','etapa','etapaLa','proformaNr','proformaData','facturaAvansNr','dataIncasare',
   'comision','comisionNota','comisionPlatit','livratLa','pdfLink','emailOferta','payload',
   'pretMinim','pretAprobat','aprobare','sumaAvans','monedaAvans',
-  'facturaAvansData','tipPlata','facturaFinalaNr','facturaFinalaData','proformaTip','proformaAmanata','proformaAlerta'];
+  'facturaAvansData','tipPlata','facturaFinalaNr','facturaFinalaData','proformaTip','proformaAmanata','proformaAlerta',
+  'vinSursa','proformaAprobare','proformaAprobataLa'];
 // Facturi proforme (fila „Proforme”): numerotare continuă în seria ICG-PF, datele complete ale fiecărei proforme în payload
 const PROF = 'Proforme', PF_SERIE = 'ICG-PF';
 const PFCOLS = ['numar','serie','nr','data','ofertaNr','stare','tip','cumparator','cui','utilizator','vanzator','emitent',
@@ -195,9 +196,10 @@ function doPost(e) {
       if (req.action === 'aprobare')  return out(Object.assign({ ok: true }, aprobare_(me, req.nr, req.decizie, req.motiv)));
       if (req.action === 'save')      return out(Object.assign({ ok: true }, save_(me, req.rec, req)));
       if (req.action === 'etapa')     return out(Object.assign({ ok: true }, etapa_(me, req.nr, req.etapa, req.date || {})));
-      if (req.action === 'aloc')      return out(Object.assign({ ok: true }, aloc_(me, req.nr, req.vin)));
+      if (req.action === 'aloc')      return out(Object.assign({ ok: true }, aloc_(me, req.nr, req.vin, req.manual, req.nota)));
       if (req.action === 'proforma')  return out(Object.assign({ ok: true }, proforma_(me, req.nr, req.d || {})));
       if (req.action === 'proformaPdf') return out(Object.assign({ ok: true }, proformaPdf_(me, req.numar, req.pdf, req.pdfName)));
+      if (req.action === 'pfAprobare') return out(Object.assign({ ok: true }, pfAprobare_(me, req.nr, req.decizie, req.motiv)));
       if (req.action === 'proformaStinge') return out(Object.assign({ ok: true }, proformaStinge_(me, req.nr, req.motiv, req.nota)));
       if (req.action === 'comision')  return out(Object.assign({ ok: true }, comision_(me, req.nr, req.date || {})));
       if (req.action === 'parola')    return out(Object.assign({ ok: true }, parola_(me, req.vechi, req.noua)));
@@ -254,7 +256,8 @@ function getRow_(nr) { const a = rowsAll_(); const r = a.rows.find(x => String(x
 
 const KEEP = ['vanzator','emailVanzator','vanzatorUser','status','etapa','etapaLa','motiv','alocare','vin','alocatDe','alocatLa','notificat','feedback','pretAprobat','aprobare',
   'proformaNr','proformaData','facturaAvansNr','dataIncasare','comision','comisionNota','comisionPlatit','livratLa','pdfLink','emailOferta','data','valabilaPana',
-  'sumaAvans','monedaAvans','facturaAvansData','tipPlata','facturaFinalaNr','facturaFinalaData','proformaTip','proformaAmanata','proformaAlerta'];
+  'sumaAvans','monedaAvans','facturaAvansData','tipPlata','facturaFinalaNr','facturaFinalaData','proformaTip','proformaAmanata','proformaAlerta',
+  'vinSursa','proformaAprobare','proformaAprobataLa'];
 function save_(me, rec, req) {
   const a = rowsAll_(); const cur = a.rows.find(x => String(x.nr) === String(rec.nr));
   const o = {};
@@ -318,6 +321,7 @@ function etapa_(me, nr, t, d) {
   let det = String(d.nota || '').trim();
   let final = t; // etapa în care rămâne oferta
   if (t === 'avans') {
+    if (r.etapa === 'proforma' && r.proformaAprobare && !isAdm) throw new Error('Proforma ' + r.proformaNr + ' nu este aprobată încă de administrator, deci nu a ajuns la client');
     const s = Number(String(d.sumaAvans).replace(/\s/g, '').replace(',', '.')), mon = d.monedaAvans === 'EUR' ? 'EUR' : 'RON';
     if (!(s > 0)) throw new Error('Suma încasată trebuie să fie un număr mai mare ca zero');
     if (r.proformaData && d.dataIncasare < String(r.proformaData).slice(0, 10)) throw new Error('Data încasării nu poate fi înaintea datei proformei (' + fdt_(r.proformaData) + ')');
@@ -342,22 +346,27 @@ function etapa_(me, nr, t, d) {
   notify_(t, r, me, det);
   return { etapa: final };
 }
-function aloc_(me, nr, vin) {
+function aloc_(me, nr, vin, manual, nota) {
   if (me.rol !== 'admin') throw new Error('Doar administratorii pot aloca serii');
   const g = getRow_(nr); const r = g.r;
+  vin = String(vin || '').replace(/\s/g, '').toUpperCase();
+  // serie introdusă manual (din afara Stoc DBK): VIN de 17 caractere, fără I, O, Q
+  if (vin && manual && !/^[A-HJ-NPR-Z0-9]{17}$/.test(vin)) throw new Error('Seria (VIN) trebuie să aibă 17 caractere: litere și cifre, fără I, O și Q');
   if (vin) {
     if (['ofertata','negociere','cerere','alocata','proforma','avans'].indexOf(r.etapa) < 0) throw new Error('Oferta este în etapa „' + ET[r.etapa].l + '” – seria nu mai poate fi schimbată de aici');
     const other = g.all.find(x => x.vin === vin && x.alocare === 'Alocată' && String(x.nr) !== String(nr) && ['pierduta','anulata'].indexOf(x.etapa) < 0);
     if (other) throw new Error('Seria ' + vin + ' este deja alocată pe oferta ' + other.nr);
     r.alocare = 'Alocată'; r.vin = vin; r.alocatDe = me.nume; r.alocatLa = nowIso();
+    r.vinSursa = manual ? 'Manual' + (str_(nota, 200) ? ' – ' + str_(nota, 200) : '') : 'Stoc DBK';
     // în etapa proformă (ex. leasing, unde finanțatorul cere VIN-ul) seria se rezervă, iar oferta rămâne în așteptarea avansului
     if (r.etapa !== 'proforma') { r.etapa = 'alocata'; r.status = ET.alocata.l; r.etapaLa = nowIso(); }
     r.actualizat = nowIso();
-    writeRow_(g.sh, r); hist_(nr, 'alocata', me.nume, 'Seria ' + vin);
-    notify_('alocata', r, me, 'Seria ' + vin);
+    const det = 'Seria ' + vin + (manual ? ' (introdusă manual' + (str_(nota, 200) ? ': ' + str_(nota, 200) : '') + ')' : '');
+    writeRow_(g.sh, r); hist_(nr, 'alocata', me.nume, det);
+    notify_('alocata', r, me, det);
   } else {
     if (!(r.etapa === 'alocata' || (r.etapa === 'proforma' && r.vin))) throw new Error('Alocarea se poate anula doar cât oferta este în etapa „Serie alocată” sau „Proformă emisă”');
-    const old = r.vin; r.vin = ''; r.alocatDe = ''; r.alocatLa = '';
+    const old = r.vin; r.vin = ''; r.alocatDe = ''; r.alocatLa = ''; r.vinSursa = '';
     if (r.etapa === 'alocata') {
       const back = r.facturaAvansNr ? 'avans' : 'cerere';
       r.alocare = back === 'cerere' ? 'Cerută' : ''; r.etapa = back; r.status = ET[back].l; r.etapaLa = nowIso();
@@ -379,7 +388,7 @@ function proformeAll_() {
 function pfWrite_(o) { tab_(PROF, PFCOLS, 'payload').getRange(o._row, 1, 1, PFCOLS.length).setNumberFormat('@').setValues([PFCOLS.map(c => o[c] == null ? '' : o[c])]); }
 // schimbă starea proformei active („Emisă”) a ofertei; întoarce true dacă exista una
 function pfStare_(nr, stare) {
-  const a = proformeAll_().filter(p => p.ofertaNr === String(nr) && p.stare === 'Emisă');
+  const a = proformeAll_().filter(p => p.ofertaNr === String(nr) && (p.stare === 'Emisă' || p.stare === 'De aprobat'));
   a.forEach(p => { p.stare = stare; pfWrite_(p); }); return a.length > 0;
 }
 function leasing_() {
@@ -437,21 +446,24 @@ function proforma_(me, nr, d) {
     fin: fin && { nume: str_(fin.nume, 160), cui: str_(fin.cui, 40), rc: str_(fin.rc, 40), adr: str_(fin.adr) },
     linii, net, vat, gross, avansPct: avPct, avans,
     emitent: { nume: me.nume, email: me.email, telefon: String(me.telefon || '') } };
-  const vechi = all.filter(x => x.ofertaNr === String(nr) && x.stare === 'Emisă');
+  const vechi = all.filter(x => x.ofertaNr === String(nr) && (x.stare === 'Emisă' || x.stare === 'De aprobat'));
+  // proforma emisă de vânzător pleacă la client doar după aprobarea unui administrator
+  const deAprobat = me.rol !== 'admin';
   vechi.forEach(x => { x.stare = 'Înlocuită de ' + numar; pfWrite_(x); });
   const sh = tab_(PROF, PFCOLS, 'payload');
-  const row = { _row: sh.getLastRow() + 1, numar, serie: PF_SERIE, nr: nrS, data: P.data, ofertaNr: String(nr), stare: 'Emisă', tip,
+  const row = { _row: sh.getLastRow() + 1, numar, serie: PF_SERIE, nr: nrS, data: P.data, ofertaNr: String(nr), stare: deAprobat ? 'De aprobat' : 'Emisă', tip,
     cumparator: fin ? fin.nume : P.cump.nume, cui: fin ? fin.cui : P.cump.cui, utilizator: fin ? P.cump.nume : '', vanzator: r.vanzator, emitent: me.nume,
     moneda, totalFaraTVA: net, totalCuTVA: gross, avansPct: tip === 'direct' ? avPct : '', avans: tip === 'leasing' ? '' : avans, pdfLink: '', creat: nowIso(), payload: JSON.stringify(P) };
   pfWrite_(row);
   if (fin && !leasing_().some(x => x.cui.replace(/\D/g, '') === fin.cui.replace(/\D/g, ''))) tab_(LEASING, LCOLS, false).appendRow([P.fin.nume, P.fin.cui, P.fin.rc, P.fin.adr]);
   const reemis = r.etapa === 'proforma';
   r.proformaNr = numar; r.proformaData = P.data; r.proformaTip = tip; r.proformaAmanata = ''; r.proformaAlerta = '';
+  r.proformaAprobare = deAprobat ? 'De aprobat' : ''; r.proformaAprobataLa = deAprobat ? '' : nowIso();
   if (!reemis) { r.etapa = 'proforma'; r.status = ET.proforma.l; r.etapaLa = nowIso(); }
   r.actualizat = nowIso(); writeRow_(g.sh, r);
   hist_(nr, 'proforma', me.nume, (reemis ? 'Proformă reemisă ' : 'Proformă emisă ') + numar + (vechi.length ? ' (înlocuiește ' + vechi.map(x => x.numar).join(', ') + ')' : '') +
     (fin ? ' · leasing ' + fin.nume : '') + (tip === 'rezervare' ? ' · rezervare ' + bani_(gross, moneda) + ' cu TVA' : ' · total ' + bani_(gross, moneda) + ' cu TVA' + (avans ? ' · avans ' + avPct + '% ' + bani_(avans, moneda) : '')) + (P.curs ? ' · curs ' + P.curs : ''));
-  return { proforma: P, etapa: r.etapa };
+  return { proforma: P, etapa: r.etapa, stare: row.stare };
 }
 // PDF-ul proformei (generat în aplicație) se salvează în Drive și pleacă pe e-mail la conducere
 function proformaPdf_(me, numar, b64, name) {
@@ -463,12 +475,13 @@ function proformaPdf_(me, numar, b64, name) {
   const prima = !p.pdfLink;
   p.pdfLink = folder_().createFile(blob).getUrl(); pfWrite_(p);
   if (prima) {
-    const P = JSON.parse(p.payload || '{}');
-    const html = '<p><b>' + esc_(me.nume) + '</b> a emis proforma <b>' + esc_(numar) + '</b>' + (p.tip === 'leasing' ? ' pentru leasing (finanțator ' + esc_(p.cumparator) + ', utilizator ' + esc_(p.utilizator) + ')' : '') + '.</p>' +
+    const P = JSON.parse(p.payload || '{}'); const deAp = p.stare === 'De aprobat';
+    const html = (deAp ? '<p style="background:#fff3d6;padding:8px 10px;border-radius:6px"><b>Proforma așteaptă aprobarea ta.</b> Vânzătorul o poate trimite clientului doar după ce un administrator o aprobă: aplicație → Arhivă → oferta → Etape → „Aprobă proforma” sau „Respinge proforma”.</p>' : '') +
+      '<p><b>' + esc_(me.nume) + '</b> a emis proforma <b>' + esc_(numar) + '</b>' + (p.tip === 'leasing' ? ' pentru leasing (finanțator ' + esc_(p.cumparator) + ', utilizator ' + esc_(p.utilizator) + ')' : '') + '.</p>' +
       '<p>' + (p.tip === 'rezervare' ? 'Proformă de rezervare: <b>' + bani_(p.totalCuTVA, P.moneda) + '</b> cu TVA' : 'Total ' + bani_(p.totalCuTVA, P.moneda) + ' cu TVA' + (P.avans ? ' · avans ' + P.avansPct + '% = <b>' + bani_(P.avans, P.moneda) + '</b>' : '')) + '. PDF-ul este atașat.</p>' + rez_(r);
     const opt = { htmlBody: '<div style="font-family:Arial,sans-serif;font-size:14px;color:#222">' + html + '</div>', attachments: [blob], name: SENDER };
     if (r.emailVanzator) opt.replyTo = r.emailVanzator;
-    try { MailApp.sendEmail(OFERTA_NOUA_CATRE, 'Proformă emisă ' + numar + ' – ' + r.vanzator + ' – ' + r.client, 'Proformă ' + numar + ' – PDF atașat.', opt); } catch (e) { Logger.log(e); }
+    try { MailApp.sendEmail(OFERTA_NOUA_CATRE, (deAp ? 'De aprobat: proformă ' : 'Proformă emisă ') + numar + ' – ' + r.vanzator + ' – ' + r.client, 'Proformă ' + numar + ' – PDF atașat.', opt); } catch (e) { Logger.log(e); }
   }
   return { pdfLink: p.pdfLink, emailTrimis: prima };
 }
@@ -493,9 +506,10 @@ function proformaSterge_(me, numar, motiv) {
     const prev = all.filter(x => x.ofertaNr === p.ofertaNr && x.stare === 'Înlocuită de ' + numar).sort((a, b) => String(b.nr).localeCompare(String(a.nr)))[0];
     if (prev) {
       prev.stare = 'Emisă'; prev._row = prev._row > p._row ? prev._row - 1 : prev._row; pfWrite_(prev);
-      r.proformaNr = prev.numar; r.proformaData = prev.data; r.proformaTip = prev.tip; det += ' · proforma curentă redevine ' + prev.numar;
+      r.proformaNr = prev.numar; r.proformaData = prev.data; r.proformaTip = prev.tip;
+      r.proformaAprobare = prev.stare === 'De aprobat' ? 'De aprobat' : ''; r.proformaAprobataLa = prev.stare === 'De aprobat' ? '' : (r.proformaAprobataLa || nowIso()); det += ' · proforma curentă redevine ' + prev.numar;
     } else {
-      r.proformaNr = ''; r.proformaData = ''; r.proformaTip = ''; r.proformaAmanata = ''; r.proformaAlerta = '';
+      r.proformaNr = ''; r.proformaData = ''; r.proformaTip = ''; r.proformaAmanata = ''; r.proformaAlerta = ''; r.proformaAprobare = ''; r.proformaAprobataLa = '';
       r.etapa = 'ofertata'; r.status = ET.ofertata.l; r.etapaLa = nowIso(); det += ' · oferta revine la „' + ET.ofertata.l + '”';
     }
     r.actualizat = nowIso(); writeRow_(g.sh, r);
@@ -510,6 +524,7 @@ function proformaStinge_(me, nr, motiv, nota) {
   if (!(me.rol === 'admin' || owner_(me, r))) throw new Error('Doar vânzătorul ofertei sau un administrator');
   nota = str_(nota, 300);
   if (motiv === 'timp') {
+    if (r.proformaAprobare && me.rol !== 'admin') throw new Error('Proforma nu este aprobată încă de administrator');
     r.proformaAmanata = nowIso(); r.proformaAlerta = ''; r.actualizat = nowIso(); writeRow_(g.sh, r);
     hist_(nr, 'proforma', me.nume, 'Clientul mai are nevoie de timp' + (nota ? ' · ' + nota : '') + ' – reamintire peste ' + PF_ZILE + ' zile lucrătoare');
     return { etapa: 'proforma' };
@@ -517,6 +532,34 @@ function proformaStinge_(me, nr, motiv, nota) {
   const M = { renuntat: 'Clientul a renunțat', nuraspunde: 'Fără răspuns' }[motiv];
   if (!M) throw new Error('Alege ce s-a întâmplat cu proforma');
   return etapa_(me, nr, 'pierduta', { motiv: M, nota: nota });
+}
+// Aprobarea proformei emise de vânzător: abia după aprobare vânzătorul o poate descărca și trimite clientului
+function pfAprobare_(me, nr, decizie, motiv) {
+  if (me.rol !== 'admin') throw new Error('Doar administratorii aprobă proformele');
+  const g = getRow_(nr); const r = g.r;
+  if (r.etapa !== 'proforma' || r.proformaAprobare !== 'De aprobat') throw new Error('Oferta nu are o proformă care așteaptă aprobare');
+  const p = proformeAll_().find(x => x.numar === r.proformaNr);
+  if (!p) throw new Error('Proforma ' + r.proformaNr + ' nu există');
+  if (decizie === 'aproba') {
+    p.stare = 'Emisă'; pfWrite_(p);
+    r.proformaAprobare = 'Aprobată de ' + me.nume + ' la ' + fdt_(azi()); r.proformaAprobataLa = nowIso(); r.proformaAlerta = ''; r.actualizat = nowIso();
+    writeRow_(g.sh, r); hist_(nr, 'proforma', me.nume, 'Proforma ' + p.numar + ' aprobată pentru trimitere la client');
+    let blob = null; const m = String(p.pdfLink || '').match(/[-\w]{25,}/);
+    if (m) { try { blob = DriveApp.getFileById(m[0]).getBlob(); } catch (e) {} }
+    const html = '<p>' + esc_(me.nume) + ' a aprobat proforma <b>' + esc_(p.numar) + '</b>. O poți trimite clientului' + (blob ? ': PDF-ul este atașat' : '') + '; o găsești și în aplicație (Arhivă → oferta → Etape → Facturi proforme).</p><p>După încasare, apasă în aplicație „Avans încasat”.</p>' + rez_(r);
+    if (r.emailVanzator) {
+      const opt = { htmlBody: '<div style="font-family:Arial,sans-serif;font-size:14px;color:#222">' + html + '<p style="margin-top:18px"><a href="' + APP_URL + '" style="background:#3A4759;color:#fff;padding:9px 14px;border-radius:6px;text-decoration:none">Deschide aplicația de ofertare</a></p></div>', name: SENDER };
+      if (blob) opt.attachments = [blob];
+      try { MailApp.sendEmail(r.emailVanzator, 'Proformă aprobată ' + p.numar + ' – ' + r.client + ': o poți trimite clientului', html.replace(/<[^>]+>/g, ' '), opt); } catch (e) { Logger.log(e); }
+    }
+  } else {
+    motiv = str_(motiv, 300); if (!motiv) throw new Error('Scrie motivul respingerii');
+    p.stare = 'Respinsă – ' + motiv; pfWrite_(p);
+    r.proformaAprobare = 'Respinsă de ' + me.nume + ': ' + motiv; r.actualizat = nowIso();
+    writeRow_(g.sh, r); hist_(nr, 'proforma', me.nume, 'Proforma ' + p.numar + ' respinsă: ' + motiv);
+    mail_(r.emailVanzator, 'Proformă respinsă ' + p.numar + ' – ' + r.client, '<p>' + esc_(me.nume) + ' a respins proforma <b>' + esc_(p.numar) + '</b>. Nu o trimite clientului.</p><p>Motiv: ' + esc_(motiv) + '</p><p>Corectează și apasă în aplicație „Reemite proforma” (Arhivă → oferta → Etape).</p>' + rez_(r));
+  }
+  return { etapa: r.etapa };
 }
 function aprobare_(me, nr, decizie, motiv) {
   if (me.rol !== 'admin') throw new Error('Doar administratorii aprobă prețuri');
@@ -712,8 +755,8 @@ function verificaExpirate() {
     if (r.etapa === 'alocata' && !r.facturaAvansNr && z >= 2) mail_(r.emailVanzator, 'Reamintire: emite proforma – ' + r.client + ' (' + r.nr + ')',
       '<p>Seria <b>' + esc_(r.vin) + '</b> este alocată de ' + z + ' zile lucrătoare pe oferta ta, dar proforma nu este emisă.</p><p>Emite factura proformă din aplicație (Arhivă → oferta → Etape).</p>' + rez_(r), z >= 4 ? OFERTA_NOUA_CATRE : null);
     // 3. proformă emisă, avans neîncasat după 3 zile lucrătoare (sau 3 zile după „mai are nevoie de timp”). O alertă pe fiecare termen.
-    if (r.etapa === 'proforma') {
-      const ref = String(r.proformaAmanata || r.proformaData || r.etapaLa || '');
+    if (r.etapa === 'proforma' && !r.proformaAprobare.toString().match(/^(De aprobat|Respinsă)/)) {
+      const ref = String(r.proformaAmanata || r.proformaAprobataLa || r.proformaData || r.etapaLa || '');
       const zp = zileLucr_(ref);
       if (zp >= PF_ZILE && !(r.proformaAlerta && String(r.proformaAlerta) >= ref)) {
         mail_(r.emailVanzator, 'Avans neîncasat – proforma ' + r.proformaNr + ' – ' + r.client,
@@ -724,9 +767,10 @@ function verificaExpirate() {
     }
     // 4. de făcut de administrator: avans încasat fără serie, cereri de alocare (oferte vechi), aprobări de preț
     if ((r.etapa === 'cerere' || r.etapa === 'aprobare' || r.etapa === 'avans') && z >= 1) cereri.push(r);
+    if (r.etapa === 'proforma' && r.proformaAprobare === 'De aprobat' && zileLucr_(r.proformaData) >= 1) cereri.push(Object.assign({}, r, { _et: 'Proformă de aprobat ' + r.proformaNr }));
   });
-  if (cereri.length && lucru) mail_(OFERTA_NOUA_CATRE, 'Cereri în așteptare (alocare serie / aprobare preț): ' + cereri.length,
-    '<p>Aceste oferte așteaptă o decizie de la administrator:</p><ul>' + cereri.map(r => '<li><b>' + esc_(ET[r.etapa].l) + '</b> · <b>' + esc_(r.nr) + '</b> – ' + esc_(r.vanzator) + ' – ' + esc_(r.client) + ' – ' + esc_(r.model) + ' (' + esc_(r.culoare) + ')</li>').join('') + '</ul>');
+  if (cereri.length && lucru) mail_(OFERTA_NOUA_CATRE, 'Cereri în așteptare (alocare serie / aprobare preț / proforme): ' + cereri.length,
+    '<p>Aceste oferte așteaptă o decizie de la administrator:</p><ul>' + cereri.map(r => '<li><b>' + esc_(r._et || ET[r.etapa].l) + '</b> · <b>' + esc_(r.nr) + '</b> – ' + esc_(r.vanzator) + ' – ' + esc_(r.client) + ' – ' + esc_(r.model) + ' (' + esc_(r.culoare) + ')</li>').join('') + '</ul>');
 }
 
 /* ---------------- formular feedback (link din e-mail) ---------------- */
