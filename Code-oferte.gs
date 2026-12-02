@@ -197,8 +197,8 @@ function doPost(e) {
       if (req.action === 'save')      return out(Object.assign({ ok: true }, save_(me, req.rec, req)));
       if (req.action === 'etapa')     return out(Object.assign({ ok: true }, etapa_(me, req.nr, req.etapa, req.date || {})));
       if (req.action === 'aloc')      return out(Object.assign({ ok: true }, aloc_(me, req.nr, req.vin, req.manual, req.nota)));
-      if (req.action === 'proforma')  return out(Object.assign({ ok: true }, proforma_(me, req.nr, req.d || {})));
-      if (req.action === 'proformaPdf') return out(Object.assign({ ok: true }, proformaPdf_(me, req.numar, req.pdf, req.pdfName)));
+      if (req.action === 'proforma')  return out(Object.assign({ ok: true }, proforma_(me, req.nr, req.d || {}, req.modifica)));
+      if (req.action === 'proformaPdf') return out(Object.assign({ ok: true }, proformaPdf_(me, req.numar, req.pdf, req.pdfName, req.modificat)));
       if (req.action === 'pfAprobare') return out(Object.assign({ ok: true }, pfAprobare_(me, req.nr, req.decizie, req.motiv)));
       if (req.action === 'proformaStinge') return out(Object.assign({ ok: true }, proformaStinge_(me, req.nr, req.motiv, req.nota)));
       if (req.action === 'comision')  return out(Object.assign({ ok: true }, comision_(me, req.nr, req.date || {})));
@@ -401,9 +401,17 @@ const str_ = (x, n) => String(x == null ? '' : x).trim().slice(0, n || 300);
  * Emite (sau reemite) proforma unei oferte. Datele vin din aplicație (client, vehicul, linii, totaluri), numărul îl dă serverul.
  * La reemitere proforma anterioară rămâne în arhivă cu starea „Înlocuită”.
  */
-function proforma_(me, nr, d) {
+function proforma_(me, nr, d, modifica) {
   const g = getRow_(nr); const r = g.r;
   if (!(me.rol === 'admin' || owner_(me, r))) throw new Error('Proforma o emite vânzătorul ofertei sau un administrator');
+  // modificare: aceeași proformă (același număr și aceeași dată), corectată; doar proforma curentă, înainte de încasarea avansului
+  let mod = null;
+  if (modifica) {
+    if (r.etapa !== 'proforma' || r.proformaNr !== modifica) throw new Error('Se poate modifica doar proforma curentă a ofertei, cât așteaptă avansul');
+    mod = proformeAll_().find(x => x.numar === modifica);
+    if (!mod) throw new Error('Proforma ' + modifica + ' nu există');
+    if (!/^(Emisă|De aprobat|Respinsă)/.test(String(mod.stare))) throw new Error('Proforma ' + modifica + ' are starea „' + mod.stare + '” și nu se mai poate modifica');
+  }
   const ok = ['ofertata','negociere','cerere','proforma'].indexOf(r.etapa) >= 0 || (r.etapa === 'alocata' && !r.facturaAvansNr);
   if (!ok) throw new Error('Din etapa „' + ET[r.etapa].l + '” nu se mai emite proformă');
   const p = d.pf || {}; const tip = ['leasing','rezervare'].indexOf(d.tip) >= 0 ? d.tip : 'direct';
@@ -439,21 +447,22 @@ function proforma_(me, nr, d) {
   }
   const all = proformeAll_();
   const next = all.reduce((m, x) => Math.max(m, Number(x.nr) || 0), 0) + 1;
-  const nrS = String(next).padStart(6, '0'), numar = PF_SERIE + ' ' + nrS;
-  const P = { numar, serie: PF_SERIE, nr: nrS, data: azi(), ofertaNr: String(nr), tip, brand: p.brand === 'cavan' ? 'cavan' : 'foton', moneda, plataEur,
+  const nrS = mod ? mod.nr : String(next).padStart(6, '0'), numar = mod ? mod.numar : PF_SERIE + ' ' + nrS;
+  const P = { numar, serie: PF_SERIE, nr: nrS, data: mod ? String(mod.data).slice(0, 10) : azi(), ofertaNr: String(nr), tip, brand: p.brand === 'cavan' ? 'cavan' : 'foton', moneda, plataEur,
     curs: moneda === 'RON' && tip !== 'rezervare' ? curs : '', cursInfo: moneda === 'RON' && tip !== 'rezervare' ? str_(d.cursInfo, 120) : '',
     cump: { nume: str_(c.nume, 160), cui: str_(c.cui, 40), rc: str_(c.rc, 40), adr: str_(c.adr), pers: str_(c.pers, 80), tel: str_(c.tel, 40), mail: str_(c.mail, 80), pf: !!c.pf },
     fin: fin && { nume: str_(fin.nume, 160), cui: str_(fin.cui, 40), rc: str_(fin.rc, 40), adr: str_(fin.adr) },
     linii, net, vat, gross, avansPct: avPct, avans,
     emitent: { nume: me.nume, email: me.email, telefon: String(me.telefon || '') } };
-  const vechi = all.filter(x => x.ofertaNr === String(nr) && (x.stare === 'Emisă' || x.stare === 'De aprobat'));
+  const vechi = mod ? [] : all.filter(x => x.ofertaNr === String(nr) && (x.stare === 'Emisă' || x.stare === 'De aprobat'));
   // proforma emisă de vânzător pleacă la client doar după aprobarea unui administrator
   const deAprobat = me.rol !== 'admin';
   vechi.forEach(x => { x.stare = 'Înlocuită de ' + numar; pfWrite_(x); });
   const sh = tab_(PROF, PFCOLS, 'payload');
-  const row = { _row: sh.getLastRow() + 1, numar, serie: PF_SERIE, nr: nrS, data: P.data, ofertaNr: String(nr), stare: deAprobat ? 'De aprobat' : 'Emisă', tip,
+  if (mod) { const m = String(mod.pdfLink || '').match(/[-\w]{25,}/); if (m) { try { DriveApp.getFileById(m[0]).setTrashed(true); } catch (e) {} } }
+  const row = { _row: mod ? mod._row : sh.getLastRow() + 1, numar, serie: PF_SERIE, nr: nrS, data: P.data, ofertaNr: String(nr), stare: deAprobat ? 'De aprobat' : 'Emisă', tip,
     cumparator: fin ? fin.nume : P.cump.nume, cui: fin ? fin.cui : P.cump.cui, utilizator: fin ? P.cump.nume : '', vanzator: r.vanzator, emitent: me.nume,
-    moneda, totalFaraTVA: net, totalCuTVA: gross, avansPct: tip === 'direct' ? avPct : '', avans: tip === 'leasing' ? '' : avans, pdfLink: '', creat: nowIso(), payload: JSON.stringify(P) };
+    moneda, totalFaraTVA: net, totalCuTVA: gross, avansPct: tip === 'direct' ? avPct : '', avans: tip === 'leasing' ? '' : avans, pdfLink: '', creat: mod ? mod.creat : nowIso(), payload: JSON.stringify(P) };
   pfWrite_(row);
   if (fin && !leasing_().some(x => x.cui.replace(/\D/g, '') === fin.cui.replace(/\D/g, ''))) tab_(LEASING, LCOLS, false).appendRow([P.fin.nume, P.fin.cui, P.fin.rc, P.fin.adr]);
   const reemis = r.etapa === 'proforma';
@@ -461,27 +470,27 @@ function proforma_(me, nr, d) {
   r.proformaAprobare = deAprobat ? 'De aprobat' : ''; r.proformaAprobataLa = deAprobat ? '' : nowIso();
   if (!reemis) { r.etapa = 'proforma'; r.status = ET.proforma.l; r.etapaLa = nowIso(); }
   r.actualizat = nowIso(); writeRow_(g.sh, r);
-  hist_(nr, 'proforma', me.nume, (reemis ? 'Proformă reemisă ' : 'Proformă emisă ') + numar + (vechi.length ? ' (înlocuiește ' + vechi.map(x => x.numar).join(', ') + ')' : '') +
+  hist_(nr, 'proforma', me.nume, (mod ? 'Proformă modificată ' : reemis ? 'Proformă reemisă ' : 'Proformă emisă ') + numar + (vechi.length ? ' (înlocuiește ' + vechi.map(x => x.numar).join(', ') + ')' : '') +
     (fin ? ' · leasing ' + fin.nume : '') + (tip === 'rezervare' ? ' · rezervare ' + bani_(gross, moneda) + ' cu TVA' : ' · total ' + bani_(gross, moneda) + ' cu TVA' + (avans ? ' · avans ' + avPct + '% ' + bani_(avans, moneda) : '')) + (P.curs ? ' · curs ' + P.curs : ''));
   return { proforma: P, etapa: r.etapa, stare: row.stare };
 }
 // PDF-ul proformei (generat în aplicație) se salvează în Drive și pleacă pe e-mail la conducere
-function proformaPdf_(me, numar, b64, name) {
+function proformaPdf_(me, numar, b64, name, modificat) {
   const p = proformeAll_().find(x => x.numar === numar); if (!p) throw new Error('Proforma ' + numar + ' nu există');
   const r = getRow_(p.ofertaNr).r;
   if (!(me.rol === 'admin' || owner_(me, r))) throw new Error('Nu ai acces la această proformă');
   if (!b64) throw new Error('Lipsește PDF-ul');
   const blob = Utilities.newBlob(Utilities.base64Decode(b64), 'application/pdf', String(name || ('Proforma ' + numar + '.pdf')).replace(/[\\/:*?"<>|]/g, '-'));
-  const prima = !p.pdfLink;
+  const prima = !p.pdfLink || !!modificat;
   p.pdfLink = folder_().createFile(blob).getUrl(); pfWrite_(p);
   if (prima) {
     const P = JSON.parse(p.payload || '{}'); const deAp = p.stare === 'De aprobat';
     const html = (deAp ? '<p style="background:#fff3d6;padding:8px 10px;border-radius:6px"><b>Proforma așteaptă aprobarea ta.</b> Vânzătorul o poate trimite clientului doar după ce un administrator o aprobă: aplicație → Arhivă → oferta → Etape → „Aprobă proforma” sau „Respinge proforma”.</p>' : '') +
-      '<p><b>' + esc_(me.nume) + '</b> a emis proforma <b>' + esc_(numar) + '</b>' + (p.tip === 'leasing' ? ' pentru leasing (finanțator ' + esc_(p.cumparator) + ', utilizator ' + esc_(p.utilizator) + ')' : '') + '.</p>' +
+      '<p><b>' + esc_(me.nume) + '</b> a ' + (modificat ? 'modificat' : 'emis') + ' proforma <b>' + esc_(numar) + '</b>' + (p.tip === 'leasing' ? ' pentru leasing (finanțator ' + esc_(p.cumparator) + ', utilizator ' + esc_(p.utilizator) + ')' : '') + '.</p>' +
       '<p>' + (p.tip === 'rezervare' ? 'Proformă de rezervare: <b>' + bani_(p.totalCuTVA, P.moneda) + '</b> cu TVA' : 'Total ' + bani_(p.totalCuTVA, P.moneda) + ' cu TVA' + (P.avans ? ' · avans ' + P.avansPct + '% = <b>' + bani_(P.avans, P.moneda) + '</b>' : '')) + '. PDF-ul este atașat.</p>' + rez_(r);
     const opt = { htmlBody: '<div style="font-family:Arial,sans-serif;font-size:14px;color:#222">' + html + '</div>', attachments: [blob], name: SENDER };
     if (r.emailVanzator) opt.replyTo = r.emailVanzator;
-    try { MailApp.sendEmail(OFERTA_NOUA_CATRE, (deAp ? 'De aprobat: proformă ' : 'Proformă emisă ') + numar + ' – ' + r.vanzator + ' – ' + r.client, 'Proformă ' + numar + ' – PDF atașat.', opt); } catch (e) { Logger.log(e); }
+    try { MailApp.sendEmail(OFERTA_NOUA_CATRE, (deAp ? 'De aprobat: proformă ' : modificat ? 'Proformă modificată ' : 'Proformă emisă ') + numar + ' – ' + r.vanzator + ' – ' + r.client, 'Proformă ' + numar + ' – PDF atașat.', opt); } catch (e) { Logger.log(e); }
   }
   return { pdfLink: p.pdfLink, emailTrimis: prima };
 }

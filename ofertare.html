@@ -3453,7 +3453,7 @@ const WON=['avans','incarcat','acte','pdi','finalizata'],OPEN=['ofertata','negoc
 const won=r=>WON.includes(r.etapa)||(r.etapa==='alocata'&&!!r.facturaAvansNr),isOpen=r=>OPEN.includes(r.etapa)&&!won(r);
 function nextOf(r){let n=(ET[r.etapa]||{}).next||[];if(r.etapa==='alocata'){const a=!!r.facturaAvansNr;n=n.filter(t=>t==='incarcat'?a:!a)}return n}
 const ACT={negociere:'Clientul negociază',cerere:'Clientul acceptă – cere alocare serie',pierduta:'Clientul refuză',proforma:'Emite factură proformă',avans:'Avans încasat',
- pfre:'Reemite proforma','stg-timp':'Clientul mai are nevoie de timp','stg-renuntat':'Clientul a renunțat','stg-nuraspunde':'Clientul nu mai răspunde',
+ pfre:'Reemite proforma (număr nou)',pfmod:'Modifică proforma','stg-timp':'Clientul mai are nevoie de timp','stg-renuntat':'Clientul a renunțat','stg-nuraspunde':'Clientul nu mai răspunde',
  incarcat:'Vehicul încărcat spre livrare ICG',acte:'Întocmire acte',pdi:'În pregătire PDI / fișă livrare',finalizata:'Vehicul livrat – finalizează',anulata:'Anulează comanda'};
 const ECOL={ofertata:'#e9edf2;color:#3A4759',negociere:'#fff3d6;color:#7a5200',cerere:'#fff3d6;color:#7a5200',alocata:'#dff6fa;color:#0b5f6b',proforma:'#dff6fa;color:#0b5f6b',
  avans:'#e3f2ea;color:#1d6b43',incarcat:'#e3f2ea;color:#1d6b43',acte:'#e3f2ea;color:#1d6b43',pdi:'#e3f2ea;color:#1d6b43',finalizata:'#1d6b43;color:#fff',pierduta:'#fbe5e5;color:#9b1c1c',anulata:'#fbe5e5;color:#9b1c1c',aprobare:'#fff0d6;color:#8a5300',respinsa:'#fbe5e5;color:#9b1c1c',expirata:'#efefef;color:#666'};
@@ -3549,7 +3549,7 @@ function openOffer(r){let p;try{p=JSON.parse(r.payload)}catch(e){return alertBox
 /* ----- detaliu ofertă: etape ----- */
 let DET=null;
 function canDo(r,t){const own=r.vanzatorUser===AUTH.me.user;
- if(t==='pfre'||String(t).startsWith('stg-'))return r.etapa==='proforma'&&(own||isAdm());
+ if(t==='pfre'||t==='pfmod'||String(t).startsWith('stg-'))return r.etapa==='proforma'&&(own||isAdm());
  const T=ET[t];if(!T)return false;
  if(t==='anulata')return isAdm()&&!['finalizata','anulata','pierduta'].includes(r.etapa);
  if(!nextOf(r).includes(t))return false;
@@ -3582,11 +3582,11 @@ function renderMele(){const adm=isAdm()||isOp();$('mTitle').textContent=adm?'Adm
  document.querySelectorAll('[data-mdet]').forEach(b=>b.onclick=()=>openDet(b.dataset.mdet));
  document.querySelectorAll('[data-mopen]').forEach(b=>b.onclick=()=>openOffer(ROWS.find(x=>x.nr===b.dataset.mopen)))}
 function mCard(r){const k=stg(r),g=mineGroup(r),adm=isAdm()||isOp();const nh=nextHint(r);
- const acts=pfActs(r,nextOf(r)).filter(t=>canDo(r,t)&&t!=='anulata'&&t!=='pfre');
+ const acts=pfActs(r,nextOf(r)).filter(t=>canDo(r,t)&&t!=='anulata'&&t!=='pfre'&&t!=='pfmod');
  let b=acts.map(t=>'<button class="btn '+(t==='pierduta'||String(t).startsWith('stg-')?'s':'p')+'" data-mact="'+esc(r.nr+'|'+t)+'">'+esc(ACT[t]||ET[t].l)+'</button>').join('');
  if(isAdm()&&r.etapa==='aprobare')b='<button class="btn p" data-mdet="'+esc(r.nr)+'">Aprobă / respinge prețul</button>'+b;
  if(isAdm()&&r.etapa==='proforma'&&r.proformaAprobare==='De aprobat')b='<button class="btn p" data-mdet="'+esc(r.nr)+'">Aprobă / respinge proforma</button>'+b;
- if(!isAdm()&&r.etapa==='proforma'&&pfAsteapta(r)&&r.proformaAprobare!=='De aprobat'&&r.vanzatorUser===AUTH.me.user)b='<button class="btn p" data-mact="'+esc(r.nr+'|pfre')+'">Reemite proforma</button>'+b;
+ if(!isAdm()&&r.etapa==='proforma'&&pfAsteapta(r)&&r.proformaAprobare!=='De aprobat'&&r.vanzatorUser===AUTH.me.user)b='<button class="btn p" data-mact="'+esc(r.nr+'|pfmod')+'">Modifică proforma</button>'+b;
  if(isAdm()&&(r.etapa==='cerere'||r.etapa==='avans'))b='<button class="btn p" data-mdet="'+esc(r.nr)+'">Alocă serie</button>'+b;
  if(k==='respinsa'&&(r.vanzatorUser===AUTH.me.user||isAdm()))b='<button class="btn p" data-mopen="'+esc(r.nr)+'">Modifică prețul</button>'+b;
  b+='<button class="btn s" data-mdet="'+esc(r.nr)+'">Detalii</button>';
@@ -3608,7 +3608,7 @@ function renderDet(){const r=DET,k=stg(r);const ist=(r.ist||[]);
  if(isAdm()&&r.etapa==='proforma'&&r.proformaAprobare==='De aprobat')ah+='<button class="btn p" id="dPfApr">Aprobă proforma – poate fi trimisă clientului</button> <button class="btn s" id="dPfRej">Respinge proforma</button> ';
  if(!isAdm()&&r.etapa==='proforma'&&r.proformaAprobare==='De aprobat')ah+='<p class="hint" style="margin:0 0 8px;width:100%">Proforma '+esc(r.proformaNr)+' așteaptă aprobarea administratorului. Nu o trimite încă clientului; primești e-mail când e aprobată.</p>';
  if(isAdm()&&['ofertata','negociere','cerere','alocata','proforma','avans'].includes(r.etapa))ah+='<button class="btn '+(r.etapa==='proforma'?'s':'p')+'" id="dAlloc">'+(r.vin?'Schimbă seria alocată':r.etapa==='proforma'?'Rezervă serie (ex. leasing)':'Alocă serie din Stoc DBK')+'</button>'+(r.etapa==='alocata'||(r.etapa==='proforma'&&r.vin)?' <button class="btn s" id="dUnalloc">Anulează alocarea</button>':'')+' ';
- ah+=acts.map(t=>'<button class="btn '+(['pierduta','anulata','pfre'].includes(t)||String(t).startsWith('stg-')?'s':'p')+'" data-act="'+t+'">'+esc(ACT[t]||ET[t].l)+'</button>').join(' ');
+ ah+=acts.map(t=>'<button class="btn '+(['pierduta','anulata','pfre','pfmod'].includes(t)||String(t).startsWith('stg-')?'s':'p')+'" data-act="'+t+'">'+esc(ACT[t]||ET[t].l)+'</button>').join(' ');
  if(isAdm())ah+=' <button class="btn s del" id="dDel">Șterge oferta</button>';
  if(!ah)ah='<span class="hint">'+(dead||r.etapa==='finalizata'?'Oferta este închisă.':(nextHint(r)||'Nu ai acțiuni de făcut în această etapă.'))+'</span>';
  const info=[['Client',r.client+(r.cui?' · '+r.cui:'')],['Telefon',r.telefon],['Model',r.model+(r.culoare?' · '+r.culoare:'')],['Preț vehicul fără TVA',r.pretFinal?eur(+r.pretFinal)+(+r.pretMinim&&+r.pretFinal<+r.pretMinim?' (sub minimul de agent '+eur(+r.pretMinim)+' cu '+eur(r.pretMinim-r.pretFinal)+')':''):''],['Aprobare preț',r.aprobare||''],['Total cu TVA',eur(+r.totalCuTVA||0)],['Vânzător',r.vanzator],['Valabilă până la',fdt(r.valabilaPana)],
@@ -3635,7 +3635,7 @@ function renderDet(){const r=DET,k=stg(r);const ist=(r.ist||[]);
  if($('dUnalloc'))$('dUnalloc').onclick=()=>doAct(()=>STORE.aloc(r.nr,''),'Alocarea a fost anulată, seria a fost eliberată.');
  if($('cmS'))$('cmS').onclick=async()=>{$('cmM').textContent='Se salvează…';try{await STORE.call({action:'comision',nr:r.nr,date:{comision:$('cmV').value,comisionNota:$('cmN').value,comisionPlatit:$('cmP').value}});await reloadDet();$('cmM').textContent='✓ Salvat'}catch(e){$('cmM').textContent=e.message}}}
 function actForm(t){const today=iso(new Date());let f='';
- if(t==='proforma'||t==='pfre')return pfForm(t);
+ if(t==='proforma'||t==='pfre'||t==='pfmod')return pfForm(t);
  if(String(t).startsWith('stg-'))return stgForm(t);
  if(t==='cerere')f='<label class="chk"><input type="checkbox" id="fConf"> Clientul a confirmat acceptarea ofertei (semnată / e-mail / comandă).</label><label>Notă (opțional)</label><input id="fNota">';
  else if(t==='avans'){const pd=String(DET.proformaData||'').slice(0,10),P=pfData(pfCur(DET));
@@ -3669,7 +3669,7 @@ const ICGF={name:'INTER CARGO GRUP S.R.L.',sediu:'Calea Moșilor nr. 284, Bl. 22
  cui:'RO18039372',rc:'J2005017287400',cap:'1.200.000 RON',tel:'031 434 0302 · 0736 809 783',mail:'office@fotonromania.ro',web:'www.fotonromania.com',
  banks:[['BCR','RO27 RNCB 0297 1432 4058 0001'],['Raiffeisen Bank','RO93 RZBR 0000 0600 1457 5200'],['UniCredit Bank','RO86 BACX 0000 0018 0177 6000'],['Banca Transilvania','RO44 BTRL RONC RT0D D154 8801']]};
 /* în etapa proformă vânzătorul are de ales: încasat, mai are nevoie de timp, a renunțat, nu mai răspunde (în loc de „Clientul refuză”) */
-function pfActs(r,list){if(r.etapa!=='proforma')return list;if(pfAsteapta(r)&&!isAdm())return r.proformaAprobare==='De aprobat'?['stg-renuntat','pfre']:['pfre','stg-renuntat'];return ['avans','stg-timp','stg-renuntat','stg-nuraspunde','pfre']}
+function pfActs(r,list){if(r.etapa!=='proforma')return list;if(pfAsteapta(r)&&!isAdm())return r.proformaAprobare==='De aprobat'?['pfmod','stg-renuntat','pfre']:['pfmod','pfre','stg-renuntat'];return ['avans','stg-timp','stg-renuntat','stg-nuraspunde','pfmod','pfre']}
 const pfOf=r=>PFS.filter(p=>p.ofertaNr===r.nr).sort((a,b)=>String(b.nr).localeCompare(String(a.nr)));
 const pfCur=r=>pfOf(r)[0]||null;
 function pfData(p){if(!p)return null;try{return JSON.parse(p.payload)}catch(e){return null}}
@@ -3707,8 +3707,8 @@ function pfForm(t){const r=DET,last=pfData(pfCur(r));let p={};try{p=JSON.parse(r
  let tip=last?last.tip:'direct',mon=last&&last.moneda==='RON'&&last.tip!=='rezervare'?'RON':'EUR';const pe=last&&last.plataEur||(PF_PE[f.dCurs]?f.dCurs:'');
  const pst=pfStareDin(last);let vst=pst.st;
  const chip=(id,a)=>'<div class="vchips" id="'+id+'" style="margin-bottom:0">'+a.map(([k,b,sp,on])=>'<button type="button" data-t="'+k+'"'+(on?' class="on"':'')+'><b>'+b+'</b><span>'+sp+'</span></button>').join('')+'</div>';
- $('actForm').innerHTML='<div class="aform"><b>'+(t==='pfre'?'Reemite proforma':'Emite factură proformă')+'</b>'+
-  '<p class="hint" style="margin:4px 0 0">Proforma se face din oferta '+esc(r.nr)+': vehiculul, opționalele și prețul final de <b>'+eur(+r.pretFinal||0)+'</b> fără TVA. Primește automat număr în seria ICG-PF.'+(t==='pfre'&&r.proformaNr?' Proforma '+esc(r.proformaNr)+' rămâne în arhivă cu starea „Înlocuită”.':'')+'</p>'+
+ $('actForm').innerHTML='<div class="aform"><b>'+(t==='pfmod'?'Modifică proforma '+esc(r.proformaNr):t==='pfre'?'Reemite proforma (număr nou)':'Emite factură proformă')+'</b>'+(t==='pfmod'?'<p class="hint" style="margin:4px 0 0">Proforma își păstrează numărul și data. Corectează câmpurile și salvează; PDF-ul vechi se înlocuiește.'+(isAdm()?'':' Proforma modificată merge din nou la aprobare.')+' Dacă greșeala e la preț, opționale sau culoare, modifică întâi oferta (butonul Ofertă), apoi proforma.</p>':'')+
+  '<p class="hint" style="margin:4px 0 0">Proforma se face din oferta '+esc(r.nr)+': vehiculul, opționalele și prețul final de <b>'+eur(+r.pretFinal||0)+'</b> fără TVA.'+(t==='pfmod'?'':' Primește automat număr în seria ICG-PF.')+(t==='pfre'&&r.proformaNr?' Proforma '+esc(r.proformaNr)+' rămâne în arhivă cu starea „Înlocuită”.':'')+'</p>'+
   '<label style="margin-top:12px">Tip proformă</label>'+chip('pfTip',[['direct','Clientul','plată directă, avans '+esc(r.avansPct||20)+'%',tip==='direct'],['leasing','Leasing','plătește firma de leasing',tip==='leasing'],['rezervare','Rezervare','sumă de rezervare, în lei',tip==='rezervare']])+
   '<label style="margin-top:10px">Starea vehiculului</label>'+chip('pfSt',[['nou','Bun nou','neînmatriculat',pst.st==='nou'],['inm','Bun nou','înmatriculat',pst.st==='inm'],['sh','Second hand','vehicul rulat',pst.st==='sh']])+
   '<div id="pfKmW" class="'+(pst.st==='sh'?'':'hide')+'"><label class="req" style="margin-top:10px">Kilometri parcurși</label><input id="pfKm" inputmode="numeric" placeholder="ex. 12.500" value="'+esc(pst.km)+'"></div>'+
@@ -3721,12 +3721,14 @@ function pfForm(t){const r=DET,last=pfData(pfCur(r));let p={};try{p=JSON.parse(r
   '<div class="sect" style="margin:14px 0 4px;font-size:14px" id="pfCt">'+(lz?'Utilizator (locatar)':'Cumpărător')+'</div>'+
   '<div class="grid2"><div><label class="req">'+(c.pf?'Nume':'Firmă / nume')+'</label><input id="pfCn" value="'+esc(c.nume)+'"></div><div><label class="req">'+(c.pf?'CNP':'CUI')+'</label><input id="pfCc" value="'+esc(c.cui)+'"></div>'+(c.pf?'':'<div><label>Nr. Reg. Com.</label><input id="pfCr" value="'+esc(c.rc)+'"></div>')+'<div><label class="req">Adresă</label><input id="pfCa" value="'+esc(c.adr)+'"></div></div>'+
   '<p class="hint">Datele clientului vin din ofertă. Dacă lipsește ceva, completează aici; se trec pe proformă.</p>'+
-  '<div style="display:flex;gap:10px;margin-top:10px;flex-wrap:wrap"><button class="btn p" id="pfOk">'+(t==='pfre'?'Reemite proforma':'Emite proforma')+'</button><button class="btn s" id="fNo">Renunță</button></div></div>';
+  '<div style="display:flex;gap:10px;margin-top:10px;flex-wrap:wrap"><button class="btn p" id="pfOk">'+(t==='pfmod'?'Salvează modificările':t==='pfre'?'Reemite proforma':'Emite proforma')+'</button><button class="btn s" id="fNo">Renunță</button></div></div>';
  /* cursul BNR îl ia Apps Script de la bnr.ro; adaosul (0,5% / 1%) se aplică aici; „Alt curs” îl scrie vânzătorul */
  let BNR=null;const cursInfo=()=>{const k=$('pfCb').value;return k==='manual'||!BNR?'curs stabilit de vânzător':'curs BNR din '+fdt(BNR.data)+({bnr05:' + 0,5%',bnr1:' + 1%'}[k]||'')};
  const setCurs=()=>{const k=$('pfCb').value;$('pfCurs').readOnly=k!=='manual'&&!!BNR;if(k==='manual'||!BNR)return;const x=BNR.curs*({bnr05:1.005,bnr1:1.01}[k]||1);$('pfCurs').value=x.toFixed(4).replace('.',',');$('pfCm').textContent='Curs BNR din '+fdt(BNR.data)+': '+String(BNR.curs).replace('.',',')+' lei.'};
  const loadBnr=async()=>{if(BNR)return setCurs();$('pfCm').textContent='Se ia cursul BNR…';try{const x=await STORE.call({action:'curs'});if(!x.ok)throw new Error(x.error);BNR=x;setCurs()}catch(e){$('pfCb').value='manual';$('pfCurs').readOnly=false;$('pfCm').textContent='Nu am putut lua cursul BNR ('+e.message+'). Scrie cursul de mână.'}};
  $('pfCb').onchange=setCurs;
+ /* la modificare: cursul de pe proforma existentă rămâne, ca text scris de mână (se poate schimba) */
+ if(t==='pfmod'&&last&&last.moneda==='RON'&&last.curs&&last.tip!=='rezervare'){$('pfCb').value='manual';$('pfCurs').value=String(last.curs).replace('.',',');$('pfCm').textContent='Cursul de pe proforma existentă.'}
  const upd=()=>{const rz=tip==='rezervare';$('pfRz').classList.toggle('hide',!rz);$('pfMw').classList.toggle('hide',rz);$('pfEur').classList.toggle('hide',mon!=='EUR');$('pfRon').classList.toggle('hide',mon!=='RON');
   $('pfLz').classList.toggle('hide',tip!=='leasing');$('pfCt').textContent=tip==='leasing'?'Utilizator (locatar)':'Cumpărător';if(!rz&&mon==='RON')loadBnr()};
  document.querySelectorAll('#pfTip button').forEach(b=>b.onclick=()=>{tip=b.dataset.t;document.querySelectorAll('#pfTip button').forEach(x=>x.classList.toggle('on',x===b));upd()});
@@ -3752,13 +3754,13 @@ function pfForm(t){const r=DET,last=pfData(pfCur(r));let p={};try{p=JSON.parse(r
   else if(mon==='EUR'){d.moneda='EUR';d.plataEur=(document.querySelector('input[name=pfPe]:checked')||{}).value;if(!d.plataEur){m.textContent='Bifează ce scrie pe proformă despre plată (BNR + 0,5%, BNR + 1% sau curs BCR).';return}}
   else{d.moneda='RON';d.curs=num(v('pfCurs'));d.cursInfo=cursInfo();if(!(d.curs>3&&d.curs<10)){m.textContent='Completează cursul EUR → lei (ex. 5,0912).';return}}
   $('pfOk').disabled=true;m.style.color='var(--mut)';m.textContent='Se emite proforma…';let P;
-  let pst2='';try{const x=await STORE.call({action:'proforma',nr:r.nr,d});P=x.proforma;pst2=x.stare}catch(e){$('pfOk').disabled=false;m.style.color='var(--acc)';m.textContent='Proforma nu a putut fi emisă: '+e.message;return}
+  let pst2='';try{const x=await STORE.call(Object.assign({action:'proforma',nr:r.nr,d},t==='pfmod'?{modifica:r.proformaNr}:{}));P=x.proforma;pst2=x.stare}catch(e){$('pfOk').disabled=false;m.style.color='var(--acc)';m.textContent='Proforma nu a putut fi emisă: '+e.message;return}
   m.textContent='Proforma '+P.numar+' a primit număr. Se generează PDF-ul…';let ok='';
   const deAp=pst2==='De aprobat';
   try{const pdf=await pfPdf(P);if(!deAp)try{pdf.save(pfName(P))}catch(e){}
-   const u=await STORE.call({action:'proformaPdf',numar:P.numar,pdf:pdf.output('datauristring').split(',')[1],pdfName:pfName(P)});ok=deAp?' A fost trimisă administratorilor spre aprobare. Nu o trimite încă clientului: primești e-mail cu PDF-ul după ce e aprobată.':u.emailTrimis?' PDF-ul s-a descărcat și a fost trimis conducerii pe e-mail.':' PDF-ul s-a descărcat.'}
+   const u=await STORE.call({action:'proformaPdf',numar:P.numar,pdf:pdf.output('datauristring').split(',')[1],pdfName:pfName(P),modificat:t==='pfmod'});ok=deAp?' A fost trimisă administratorilor spre aprobare. Nu o trimite încă clientului: primești e-mail cu PDF-ul după ce e aprobată.':u.emailTrimis?' PDF-ul s-a descărcat și a fost trimis conducerii pe e-mail.':' PDF-ul s-a descărcat.'}
   catch(e){ok=' Atenție: PDF-ul nu a ajuns pe server ('+e.message+'). Îl poți descărca oricând din Arhivă.'}
-  try{await reloadDet()}catch(e){}$('detMsg').style.color='var(--ok)';$('detMsg').textContent='✓ Proforma '+P.numar+' a fost emisă.'+ok}}
+  try{await reloadDet()}catch(e){}$('detMsg').style.color='var(--ok)';$('detMsg').textContent='✓ Proforma '+P.numar+' a fost '+(t==='pfmod'?'modificată':'emisă')+'.'+ok}}
 function stgForm(t){const k=t.slice(4),T={timp:['Clientul mai are nevoie de timp','Proforma rămâne valabilă. Dacă avansul nu este încasat, primești din nou alertă peste '+PF_ZILE+' zile lucrătoare.','Ce a spus clientul (opțional)','ex. plătește vineri, așteaptă aprobarea leasingului'],
   renuntat:['Clientul a renunțat','Proforma '+esc(DET.proformaNr||'')+' se anulează, iar oferta trece la pierdute, cu motivul „Clientul a renunțat”.','De ce a renunțat (opțional)','ex. a ales alt model, nu mai are buget'],
   nuraspunde:['Clientul nu mai răspunde','Proforma '+esc(DET.proformaNr||'')+' se anulează, iar oferta trece la pierdute, cu motivul „Fără răspuns”.','Detalii (opțional)','ex. sunat de 3 ori, e-mail fără răspuns']}[k];
