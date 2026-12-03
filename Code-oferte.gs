@@ -200,6 +200,7 @@ function doPost(e) {
       if (req.action === 'aloc')      return out(Object.assign({ ok: true }, aloc_(me, req.nr, req.vin, req.manual, req.nota)));
       if (req.action === 'proforma')  return out(Object.assign({ ok: true }, proforma_(me, req.nr, req.d || {}, req.modifica)));
       if (req.action === 'proformaPdf') return out(Object.assign({ ok: true }, proformaPdf_(me, req.numar, req.pdf, req.pdfName, req.modificat)));
+      if (req.action === 'cerereSerie') return out(Object.assign({ ok: true }, cerereSerie_(me, req.nr)));
       if (req.action === 'pfAprobare') return out(Object.assign({ ok: true }, pfAprobare_(me, req.nr, req.decizie, req.motiv)));
       if (req.action === 'proformaStinge') return out(Object.assign({ ok: true }, proformaStinge_(me, req.nr, req.motiv, req.nota)));
       if (req.action === 'comision')  return out(Object.assign({ ok: true }, comision_(me, req.nr, req.date || {})));
@@ -546,6 +547,16 @@ function proformaStinge_(me, nr, motiv, nota) {
   if (!M) throw new Error('Alege ce s-a întâmplat cu proforma');
   return etapa_(me, nr, 'pierduta', { motiv: M, nota: nota });
 }
+// Proformă de leasing cu serie: vânzătorul cere alocarea seriei; proforma se emite după ce administratorul o alocă
+function cerereSerie_(me, nr) {
+  const g = getRow_(nr); const r = g.r;
+  if (!(me.rol === 'admin' || owner_(me, r))) throw new Error('Doar vânzătorul ofertei sau un administrator');
+  if (['ofertata','negociere'].indexOf(r.etapa) < 0) throw new Error('Din etapa „' + ET[r.etapa].l + '” nu se mai cere alocare de serie');
+  r.alocare = 'Cerută'; r.etapa = 'cerere'; r.status = ET.cerere.l; r.etapaLa = nowIso(); r.actualizat = nowIso();
+  writeRow_(g.sh, r); hist_(nr, 'cerere', me.nume, 'Cerere alocare serie pentru proforma de leasing (proforma se emite cu serie)');
+  notify_('cerere', r, me, 'Proforma de leasing trebuie emisă cu serie (VIN).');
+  return { etapa: r.etapa };
+}
 // Aprobarea proformei emise de vânzător: abia după aprobare vânzătorul o poate descărca și trimite clientului
 function pfAprobare_(me, nr, decizie, motiv) {
   if (me.rol !== 'admin') throw new Error('Doar administratorii aprobă proformele');
@@ -707,7 +718,7 @@ function rez_(r) {
 function notify_(t, r, by, det) {
   const adm = OFERTA_NOUA_CATRE, vz = r.emailVanzator; const cl = r.client || '';
   const L = ET[t].l;
-  if (t === 'cerere') mail_(adm, 'Cerere alocare serie – ' + r.vanzator + ' – ' + cl, '<p>Clientul a acceptat oferta. Vânzătorul cere alocarea unei serii din Stoc DBK.</p>' + rez_(r));
+  if (t === 'cerere') mail_(adm, 'Cerere alocare serie – ' + r.vanzator + ' – ' + cl, '<p>Clientul a acceptat oferta. Vânzătorul cere alocarea unei serii din Stoc DBK.' + (det ? ' ' + esc_(det) : '') + '</p><p>Alocă seria: aplicație → Arhivă → oferta → Etape → „Alocă serie”. După alocare, vânzătorul primește e-mail să emită proforma.</p>' + rez_(r));
   else if (t === 'alocata') {
     if (r.etapa === 'proforma') mail_(vz, 'Serie alocată ' + r.vin + ' – ' + cl, '<p>Seria <b>' + esc_(r.vin) + '</b> a fost rezervată pe oferta ta. Dacă finanțatorul sau clientul are nevoie de VIN pe proformă, apasă în aplicație „Reemite proforma”.</p>' + rez_(r));
     else if (r.facturaAvansNr) mail_(vz, 'Serie alocată ' + r.vin + ' – ' + cl, '<p>Seria <b>' + esc_(r.vin) + '</b> a fost alocată pe comanda clientului tău. Comanda merge mai departe spre livrare.</p>' + rez_(r));
