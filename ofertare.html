@@ -3549,6 +3549,7 @@ function openOffer(r){let p;try{p=JSON.parse(r.payload)}catch(e){return alertBox
 /* ----- detaliu ofertă: etape ----- */
 let DET=null;
 function canDo(r,t){const own=r.vanzatorUser===AUTH.me.user;
+ if(t==='pfmod'&&isAdm()&&r.proformaNr&&PF_MOD_ADMIN.includes(r.etapa))return true;
  if(t==='pfre'||t==='pfmod'||String(t).startsWith('stg-'))return r.etapa==='proforma'&&(own||isAdm());
  const T=ET[t];if(!T)return false;
  if(t==='anulata')return isAdm()&&!['finalizata','anulata','pierduta'].includes(r.etapa);
@@ -3669,7 +3670,8 @@ const ICGF={name:'INTER CARGO GRUP S.R.L.',sediu:'Calea Moșilor nr. 284, Bl. 22
  cui:'RO18039372',rc:'J2005017287400',cap:'1.200.000 RON',tel:'031 434 0302 · 0736 809 783',mail:'office@fotonromania.ro',web:'www.fotonromania.com',
  banks:[['BCR','RO27 RNCB 0297 1432 4058 0001'],['Raiffeisen Bank','RO93 RZBR 0000 0600 1457 5200'],['UniCredit Bank','RO86 BACX 0000 0018 0177 6000'],['Banca Transilvania','RO44 BTRL RONC RT0D D154 8801']]};
 /* în etapa proformă vânzătorul are de ales: încasat, mai are nevoie de timp, a renunțat, nu mai răspunde (în loc de „Clientul refuză”) */
-function pfActs(r,list){if(r.etapa!=='proforma')return list;if(pfAsteapta(r)&&!isAdm())return r.proformaAprobare==='De aprobat'?['pfmod','stg-renuntat','pfre']:['pfmod','pfre','stg-renuntat'];return ['avans','stg-timp','stg-renuntat','stg-nuraspunde','pfmod','pfre']}
+const PF_MOD_ADMIN=['avans','alocata','incarcat','acte','pdi'];
+function pfActs(r,list){if(r.etapa!=='proforma')return isAdm()&&r.proformaNr&&PF_MOD_ADMIN.includes(r.etapa)?[...list,'pfmod']:list;if(pfAsteapta(r)&&!isAdm())return r.proformaAprobare==='De aprobat'?['pfmod','stg-renuntat','pfre']:['pfmod','pfre','stg-renuntat'];return ['avans','stg-timp','stg-renuntat','stg-nuraspunde','pfmod','pfre']}
 const pfOf=r=>PFS.filter(p=>p.ofertaNr===r.nr).sort((a,b)=>String(b.nr).localeCompare(String(a.nr)));
 const pfCur=r=>pfOf(r)[0]||null;
 function pfData(p){if(!p)return null;try{return JSON.parse(p.payload)}catch(e){return null}}
