@@ -1,4 +1,4 @@
-var CACHE_NAME = "foton-agenti-v55";
+var CACHE_NAME = "foton-agenti-v56";
 var APP_SHELL = [
   "./",
   "./index.html",
@@ -29,7 +29,8 @@ var APP_SHELL = [
 self.addEventListener("install", function (event) {
   event.waitUntil(
     caches.open(CACHE_NAME).then(function (cache) {
-      return cache.addAll(APP_SHELL);
+      // cache: 'reload' – ia fișierele direct de pe server, nu din cache-ul HTTP al browserului (altfel o versiune nouă poate rămâne veche)
+      return cache.addAll(APP_SHELL.map(function (u) { return new Request(u, { cache: 'reload' }); }));
     }).then(function () { return self.skipWaiting(); })
   );
 });
@@ -75,9 +76,20 @@ self.addEventListener("fetch", function (event) {
     return;
   }
 
+  // Paginile (HTML): network-first, ca o versiune publicată să apară imediat; din cache doar fără semnal.
+  if (req.mode === "navigate" || /\.html$|\/$/.test(url.pathname)) {
+    event.respondWith(
+      fetch(url.href, { cache: "no-cache" }).then(function (res) {
+        if (res.ok) { var copy = res.clone(); caches.open(CACHE_NAME).then(function (cache) { cache.put(req, copy); }); }
+        return res;
+      }).catch(function () { return caches.match(req, { ignoreSearch: true }); })
+    );
+    return;
+  }
+
   event.respondWith(
     caches.match(req).then(function (cached) {
-      var networkFetch = fetch(req).then(function (res) {
+      var networkFetch = fetch(url.href, { cache: "no-cache" }).then(function (res) {
         caches.open(CACHE_NAME).then(function (cache) { cache.put(req, res.clone()); });
         return res;
       }).catch(function () { return cached; });

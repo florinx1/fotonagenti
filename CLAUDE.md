@@ -13,7 +13,7 @@ Aplicația PWA „Foton by Inter Cargo” (repo `florinx1/fotonagenti`) este fol
 - `catalog.html`: catalogul Tunland (aprox. 3,5 MB, tot cu imagini base64).
 - `Code-oferte.gs`: backend-ul Apps Script al ofertelor (arhivă, numerotare, e-mailuri, aprobare preț). Repo-ul are doar o copie; codul activ e în proiectul Apps Script al lui Florin.
 - `config.js`: URL-urile `/exec` ale Apps Script și setările.
-- `service-worker.js`: cache-ul PWA. **Crește `CACHE_NAME` (ex. `foton-agenti-v41` → `v42`) la fiecare modificare publicată**, altfel telefoanele păstrează versiunea veche.
+- `service-worker.js`: cache-ul PWA. **Crește `CACHE_NAME` (ex. `foton-agenti-v41` → `v42`) la fiecare modificare publicată**, altfel telefoanele păstrează versiunea veche. Paginile HTML se încarcă network-first (fără semnal, din cache); restul fișierelor cache-first, iar la instalare se iau cu `cache: 'reload'`.
 - `fise-tehnice/`: PDF-urile fișelor tehnice și `fise.json` (lista lor).
 - `lib/leaflet`: biblioteca pentru hartă.
 - Comutatorul Tekmodi este `const TEKMODI_ON=false;` în `ofertare.html`.
