@@ -195,7 +195,8 @@ function init(data){
     $('finTitle').textContent=D.meta.fin==='Renting'?'Renting (închiriere pe termen lung)':D.meta.fin;
     $('finSub').textContent=D.meta.finNota;
   } else { $('lFin').hidden=true; $('fin').closest('section').hidden=true; }
-  $('ctyTitle').textContent=D.meta.regiune;
+  if(!D.meta.regiune) $('cty').closest('section').hidden=true;
+  $('ctyTitle').textContent=D.meta.regiune||'';
   $('ctySub').textContent=D.meta.regiuneNota;
   $('cmpBtn').addEventListener('click',toggleCmp);
   $('meta').innerHTML='Sursa: '+esc(D.meta.source)+'. '+esc(D.meta.note)+' Actualizat: '+esc(D.meta.generated)+'.';
@@ -402,9 +403,9 @@ function renderFoton(p){
   var g={}; rows.forEach(function(r){ var k=[r.model,r.carosier,r.cat,r.comb,r.nou?1:0].join('|'); g[k]=g[k]||{r:r,n:0,reg:{},ren:0}; g[k].n+=r.n; g[k].reg[r.regiune]=(g[k].reg[r.regiune]||0)+r.n; if(D.meta.fin&&r.fin===D.meta.fin) g[k].ren+=r.n; });
   var arr=Object.keys(g).map(function(k){return g[k];}).sort(function(a,b){return b.n-a.n;});
   var hasC=arr.some(function(x){return x.r.carosier;}), hasF=!!D.meta.fin;
-  h+='<div class="tblwrap"><table class="pm"><thead><tr><th></th><th>Model (denumire oficială)</th>'+(hasC?'<th>Carosier</th>':'')+'<th>Tip</th><th>Categ.</th><th>Combustibil</th>'+(hasF?'<th>'+esc(D.meta.fin)+'</th>':'')+'<th>'+esc(D.meta.regiune)+'</th><th>Buc.</th></tr></thead><tbody>'+
+  h+='<div class="tblwrap"><table class="pm"><thead><tr><th></th><th>Model (denumire oficială)</th>'+(hasC?'<th>Carosier</th>':'')+'<th>Tip</th><th>Categ.</th><th>Combustibil</th>'+(hasF?'<th>'+esc(D.meta.fin)+'</th>':'')+(D.meta.regiune?'<th>'+esc(D.meta.regiune)+'</th>':'')+'<th>Buc.</th></tr></thead><tbody>'+
     arr.map(function(x){ var r=x.r, reg=Object.keys(x.reg).sort(function(a,b){return x.reg[b]-x.reg[a];}).slice(0,3).map(function(k){return k+' '+x.reg[k];}).join(', ');
-      return '<tr><td></td><td><b>'+esc(r.marca+' '+r.model)+'</b>'+(r.tip?'<div style="font-size:11px;color:var(--text-muted)">tip '+esc(r.tip)+'</div>':'')+'</td>'+(hasC?'<td>'+esc(r.carosier||'–')+'</td>':'')+'<td>'+(r.nou?'Nou':'Uzat, an curent')+'</td><td>'+esc(r.cat)+'</td><td>'+esc(r.comb)+'</td>'+(hasF?'<td>'+(x.ren||'–')+'</td>':'')+'<td style="white-space:normal;text-align:left">'+esc(reg)+'</td><td>'+x.n+'</td></tr>'; }).join('')+'</tbody></table></div>';
+      return '<tr><td></td><td><b>'+esc(r.marca+' '+r.model)+'</b>'+(r.tip?'<div style="font-size:11px;color:var(--text-muted)">tip '+esc(r.tip)+'</div>':'')+'</td>'+(hasC?'<td>'+esc(r.carosier||'–')+'</td>':'')+'<td>'+(r.nou?'Nou':'Uzat, an curent')+'</td><td>'+esc(r.cat)+'</td><td>'+esc(r.comb)+'</td>'+(hasF?'<td>'+(x.ren||'–')+'</td>':'')+(D.meta.regiune?'<td style="white-space:normal;text-align:left">'+esc(reg)+'</td>':'')+'<td>'+x.n+'</td></tr>'; }).join('')+'</tbody></table></div>';
   $('fotonCard').innerHTML=h;
 }
 // ---- Comparație cu România, doar la cerere ----

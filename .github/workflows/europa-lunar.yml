@@ -39,6 +39,10 @@ jobs:
         run: |
           python europa/pl/pl_monthly.py
           if ls europa/pl/db/rec_*.parquet >/dev/null 2>&1; then python europa/build_eu.py pl | sed 's/^/::notice::/'; fi
+      - name: Cehia (Registrul vehiculelor)
+        run: |
+          python europa/cz/cz_monthly.py
+          if ls europa/cz/db/rec_*.parquet >/dev/null 2>&1; then python europa/build_eu.py cz | sed 's/^/::notice::/'; fi
       - name: Publicare în aplicație
         run: |
           git config user.name "github-actions[bot]"
