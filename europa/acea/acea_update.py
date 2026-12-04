@@ -3,10 +3,11 @@ Fiecare comunicat are, pe țări: autoutilitare ≤3,5 t, camioane medii 3,5–1
 pe surse de energie (electric reîncărcabil, hibrid, alte, benzină, diesel, total), pentru anul curent și cel anterior.
 Scrie data/eu_acea.json cu valori trimestriale (diferența cumulatelor).
 """
-import os, re, json, subprocess, datetime, tempfile
+import os, re, json, subprocess, datetime, tempfile, time
 
 BASE = 'https://www.acea.auto/files/Press_release_commercial_vehicle_registrations_'
-LBL = {1: ['Q1'], 2: ['H1'], 3: ['Q1-Q3', 'Q1-Q3 ', '9M'], 4: ['', 'Q4', 'FY', 'Full-year', 'full-year', 'Q1-Q4']}
+LBL = {1: ['Q1-{y}', 'Q1_{y}', 'Q1 {y}', 'Q1-{y}_0'], 2: ['H1-{y}', 'H1_{y}', 'H1 {y}'],
+       3: ['Q1-Q3_{y}', 'Q1-Q3-{y}', 'Q1-Q3 {y}', 'Q3_{y}', 'Q3-{y}'], 4: ['{y}', 'Q4_{y}', 'Q4 {y}', 'Q4-{y}', 'FY_{y}', 'FY-{y}', 'full-year_{y}']}
 SEGS = {'VAN': 'van', 'MEDIUM TRUCK': 'medium', 'HEAVY TRUCK': 'heavy', 'BUS': 'bus'}
 COUNTRY_RO = {'Austria': 'Austria', 'Belgium': 'Belgia', 'Bulgaria': 'Bulgaria', 'Croatia': 'Croația', 'Cyprus': 'Cipru',
               'Czechia': 'Cehia', 'Czech Republic': 'Cehia', 'Denmark': 'Danemarca', 'Estonia': 'Estonia', 'Finland': 'Finlanda',
@@ -21,16 +22,16 @@ NUM = re.compile(r'^[+-]?\d[\d,]*(\.\d+)?$')
 
 def fetch(year, q):
     for lab in LBL[q]:
-        for sep in ('_', '-', ' '):
-            name = f'{lab}{sep}{year}' if lab else f'{year}'
-            for n in {name, name.replace(' ', '_')}:
-                url = BASE + n.replace(' ', '%20') + '.pdf'
-                f = tempfile.mktemp(suffix='.pdf')
-                r = subprocess.run(['curl', '-sS', '-L', '-f', '-m', '60', '-o', f, '-w', '%{content_type}', url], capture_output=True, text=True)
-                if r.returncode == 0 and 'pdf' in r.stdout:
-                    return f, url
-            if not lab:
+        url = BASE + lab.format(y=year).replace(' ', '%20') + '.pdf'
+        for attempt in range(3):
+            f = tempfile.mktemp(suffix='.pdf')
+            r = subprocess.run(['curl', '-sS', '-L', '-m', '60', '-o', f, '-w', '%{http_code} %{content_type}', url], capture_output=True, text=True)
+            time.sleep(2)
+            if r.stdout.startswith('200') and 'pdf' in r.stdout:
+                return f, url
+            if r.stdout.startswith('404'):
                 break
+            time.sleep(10)                      # 202 = verificare anti-robot; se reîncearcă
     return None, None
 
 
@@ -49,6 +50,8 @@ def parse(pdf):
                 continue
             name = re.sub(r'\d+$', '', m.group(1).strip()).strip()
             if name not in COUNTRY_RO:
+                if os.environ.get('ACEA_DEBUG') and re.search(r'Romania|EUROPEAN|European', line):
+                    print('DBG', seg, repr(line[:160]))
                 continue
             tok = [x for x in m.group(2).split() if NUM.match(x)]
             if len(tok) < 4:

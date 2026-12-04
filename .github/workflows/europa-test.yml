@@ -12,7 +12,7 @@ jobs:
       - name: ACEA
         run: |
           sudo apt-get install -y -qq poppler-utils >/dev/null 2>&1
-          python3 europa/acea/acea_update.py > out.txt 2>&1
+          ACEA_DEBUG=1 python3 europa/acea/acea_update.py > all.txt 2>&1; grep -v '^DBG' all.txt > out.txt; grep '^DBG' all.txt | sort -u | head -8 >> out.txt
           python3 -c "
           import json;d=json.load(open('data/eu_acea.json'));print('quarters',d['quarters']);print('countries',len(d['countries']),d['countries'][:40])
           for c in ['Bulgaria','România','Polonia','Uniunea Europeană']:
