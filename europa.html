@@ -152,12 +152,12 @@ function delta(v,suffix){ if(v===null||!isFinite(v)) return '<span class="flat">
 function ymLabel(ym){ return MON[+ym.slice(4)-1]+' '+ym.slice(0,4); }
 
 // Țările: separat fiecare; comparația cu România doar la cerere (butonul „Compară cu România”)
-var TARI=[{c:'es',n:'Spania'},{c:'pl',n:'Polonia'},{c:'cz',n:'Cehia'},{c:'hu',n:'Ungaria'},{c:'de',n:'Germania'},{c:'bg',n:'Bulgaria'},{c:'rs',n:'Serbia'},{c:'eu',n:'Europa pe țări'}];
-var DISPON={es:1,hu:1,bg:1,eu:1};
+var TARI=[{c:'es',n:'Spania'},{c:'pl',n:'Polonia'},{c:'cz',n:'Cehia'},{c:'hu',n:'Ungaria'},{c:'de',n:'Germania'},{c:'bg',n:'Bulgaria'},{c:'gr',n:'Grecia'},{c:'rs',n:'Serbia'},{c:'eu',n:'Europa pe țări'}];
+var DISPON={es:1,hu:1,bg:1,eu:1,gr:1,rs:1};
 var CC=(location.search.match(/[?&]t=([a-z]{2})/)||[])[1]; if(!DISPON[CC]) CC='es';
 $('tabs').innerHTML=TARI.map(function(t){ return DISPON[t.c]?'<a href="?t='+t.c+'" class="'+(t.c===CC?'on':'')+'">'+t.n+'</a>':'<a class="off" title="În pregătire">'+t.n+' · în curând</a>'; }).join('');
 var RO=null;
-fetch('data/eu_'+(CC==='bg'||CC==='eu'?'acea':CC)+'.json',{cache:'no-cache'}).then(function(r){return r.json();}).then(function(x){ if(x.meta&&x.meta.acea) initAcea(x, CC==='bg'?'Bulgaria':'Uniunea Europeană'); else if(x.meta&&x.meta.simple) initSimple(x); else init(adapt(x)); }).catch(function(e){
+fetch('data/eu_'+(CC==='bg'||CC==='eu'||CC==='gr'?'acea':CC)+'.json',{cache:'no-cache'}).then(function(r){return r.json();}).then(function(x){ if(x.meta&&x.meta.acea) initAcea(x, CC==='bg'?'Bulgaria':CC==='gr'?'Grecia':'Uniunea Europeană'); else if(x.meta&&x.meta.simple) initSimple(x); else init(adapt(x)); }).catch(function(e){
   $('loading').textContent='Datele nu au putut fi încărcate. Verifică conexiunea și redeschide pagina.'; });
 // aduce cubul european la forma folosită de pagina României: [ym,s,b,m,f,o,k,e,u,fi,n]
 function adapt(x){
@@ -466,17 +466,18 @@ function initSimple(x){
   qs.slice().reverse().forEach(function(q){ if(q!==last) per.push({l:'Trimestrul '+qLabel(q),q:[q]}); });
   H.per=per;
   $('hdrTitle').textContent='Piața '+x.meta.tara+' – analiză'; document.title='Piața '+x.meta.tara+' – analiză — Foton by Inter Cargo';
-  $('hdrSub').textContent='Vehicule comerciale · KSH · date până la '+qLabel(last);
+  $('hdrSub').textContent='Vehicule comerciale · '+x.meta.sursa.split(' –')[0]+' · date până la '+qLabel(last);
   var s=$('simple');
   s.innerHTML='<div class="pm-filters"><label>Perioada<select id="sPer">'+per.map(function(p,i){return '<option value="'+i+'">'+esc(p.l)+'</option>';}).join('')+'</select></label>'+
     '<label>Tip vehicul în grafic<select id="sTyp"><option value="all">Toate vehiculele comerciale</option>'+x.types.map(function(t){return '<option value="'+esc(t)+'">'+esc(x.typeLabel[t])+'</option>';}).join('')+'</select></label></div>'+
     '<p class="pm-note">'+esc(x.meta.nota)+'</p><p class="pm-note" id="sCmpNote"></p>'+
     '<section class="pm-kpis" id="sKpis"></section>'+
     '<button class="cmp-btn" id="sCmpBtn" type="button">Compară cu România</button><section class="pm-card" id="sCmp" hidden></section>'+
-    '<section class="pm-card"><h2>Evoluție trimestrială – vehicule noi</h2><div class="sub" id="sTrendSub"></div><svg class="chart" id="sTrend" height="190" role="img" aria-label="Înmatriculări trimestriale"></svg></section>'+
+    '<section class="pm-card"><h2>Evoluție trimestrială – '+(x.meta.bloc==='total'?'prime înmatriculări':'vehicule noi')+'</h2><div class="sub" id="sTrendSub"></div><svg class="chart" id="sTrend" height="190" role="img" aria-label="Înmatriculări trimestriale"></svg></section>'+
     '<section class="pm-card"><h2>Pe tipuri de vehicule</h2><div class="sub">Noi și uzate, în perioada aleasă, față de aceeași perioadă a anului anterior</div><div class="tblwrap" id="sTbl"></div></section>'+
     '<p class="pm-note">Sursa: <a href="'+esc(x.meta.url)+'" target="_blank" rel="noopener">'+esc(x.meta.sursa)+'</a>. Actualizat: '+esc(x.meta.generat)+'.</p>';
   $('loading').hidden=true; s.hidden=false;
+  if(x.meta.bloc==='total') $('sPer').value='1';   // Serbia: ultimul trimestru are toate tipurile
   $('sPer').addEventListener('change',renderSimple); $('sTyp').addEventListener('change',renderSimple);
   $('sCmpBtn').addEventListener('click',function(){ var c=$('sCmp'); if(!c.hidden){ c.hidden=true; this.textContent='Compară cu România'; return; }
     c.hidden=false; this.textContent='Ascunde comparația cu România';
@@ -497,7 +498,7 @@ function initAcea(x,defC){
   A.per=per;
   var grp=['Uniunea Europeană','UE + AELS + Regatul Unit','AELS (EFTA)'], cs=x.countries.filter(function(c){return grp.indexOf(c)<0;}).sort(function(a,b){return a.localeCompare(b,'ro');});
   A.list=cs; A.grp=grp;
-  var title=CC==='bg'?'Piața Bulgaria – analiză':'Piețe europene pe țări – analiză';
+  var title=CC==='bg'?'Piața Bulgaria – analiză':CC==='gr'?'Piața Grecia – analiză':'Piețe europene pe țări – analiză';
   $('hdrTitle').textContent=title; document.title=title+' — Foton by Inter Cargo';
   $('hdrSub').textContent='Vehicule comerciale noi · ACEA · date până la '+qLabel(last);
   var s=$('simple');
@@ -550,27 +551,28 @@ function renderSimple(){
   var p=H.per[+$('sPer').value], pq=prevQ(p.q), hasPrev=pq.every(function(q){return H.quarters.indexOf(q)>=0;});
   $('sCmpNote').textContent=hasPrev?'Comparație cu aceeași perioadă a anului anterior.':'Nu există date comparabile din anul anterior (istoricul începe cu 2023).';
   var k='', tn=0, ptn=0;
-  H.types.forEach(function(t){ var v=sSum('nou',t,p.q), pv=hasPrev?sSum('nou',t,pq):null; tn+=v||0; ptn+=pv||0;
-    k+=kpi(esc(H.typeLabel[t])+' · noi',v==null?'—':fmt(v),hasPrev&&pv?delta(pct(v,pv))+' față de anul trecut':''); });
-  $('sKpis').innerHTML=kpi('Total vehicule comerciale noi',fmt(tn),hasPrev&&ptn?delta(pct(tn,ptn))+' față de anul trecut':'')+k;
-  var rows=H.types.map(function(t){ var n=sSum('nou',t,p.q), u=sSum('uzat',t,p.q), pn=hasPrev?sSum('nou',t,pq):null;
+  var B=H.meta.bloc||'nou', BL=B==='total'?'prime înmatriculări':'noi';
+  H.types.forEach(function(t){ var v=sSum(B,t,p.q), pv=hasPrev?sSum(B,t,pq):null; tn+=v||0; ptn+=pv||0;
+    k+=kpi(esc(H.typeLabel[t])+' · '+BL,v==null?'—':fmt(v),hasPrev&&pv?delta(pct(v,pv))+' față de anul trecut':''); });
+  $('sKpis').innerHTML=kpi(B==='total'?'Total prime înmatriculări':'Total vehicule comerciale noi',fmt(tn),hasPrev&&ptn?delta(pct(tn,ptn))+' față de anul trecut':'')+k;
+  var rows=H.types.map(function(t){ var n=sSum('nou',t,p.q), u=sSum('uzat',t,p.q), pn=hasPrev?sSum('nou',t,pq):null, tt=H.total?sSum('total',t,p.q):null;
     return '<tr><td></td><td>'+esc(H.typeLabel[t])+'</td><td>'+(n==null?'—':fmt(n))+'</td><td>'+(hasPrev&&pn?delta(pct(n,pn)):'—')+'</td><td>'+(u==null?'—':fmt(u))+'</td><td>'+(n!=null&&u!=null&&n+u?Math.round(n/(n+u)*100)+'%':'—')+'</td></tr>'; }).join('');
-  $('sTbl').innerHTML='<table class="pm"><thead><tr><th></th><th>Tip vehicul</th><th>Noi</th><th>Δ noi</th><th>Uzate (import)</th><th>Pondere noi</th></tr></thead><tbody>'+rows+'</tbody></table>';
+  $('sTbl').innerHTML='<table class="pm"><thead><tr><th></th><th>Tip vehicul</th><th>Noi</th><th>Δ noi</th><th>'+(H.meta.cod==='rs'?'Uzate și din anul anterior':'Uzate (import)')+'</th><th>Pondere noi</th></tr></thead><tbody>'+rows+'</tbody></table>';
   // grafic
-  var ty=$('sTyp').value, vals=H.quarters.map(function(q,i){ var v=0; H.types.forEach(function(t){ if(ty==='all'||ty===t) v+=H.nou[t][i]||0; }); return v; });
+  var ty=$('sTyp').value, vals=H.quarters.map(function(q,i){ var v=0; H.types.forEach(function(t){ if(ty==='all'||ty===t) v+=H[H.meta.bloc||'nou'][t][i]||0; }); return v; });
   var svg=$('sTrend'), W=svg.clientWidth||600, Hh=190, pl=40, pr=6, pt=10, pb=26, max=Math.max.apply(null,vals)||1, step=niceStep(max), top=Math.ceil(max/step)*step, bw=(W-pl-pr)/vals.length, sel={}; p.q.forEach(function(q){sel[q]=1;});
   var g=''; for(var t=0;t<=top;t+=step){ var y=pt+(Hh-pt-pb)*(1-t/top); g+='<line class="grid" x1="'+pl+'" x2="'+(W-pr)+'" y1="'+y+'" y2="'+y+'"/><text x="'+(pl-5)+'" y="'+(y+3.5)+'" text-anchor="end">'+fmt(t)+'</text>'; }
   vals.forEach(function(v,i){ var x=pl+i*bw, bh=(Hh-pt-pb)*(v/top), y=Hh-pb-bh, q=H.quarters[i], w=Math.max(1,bw-4);
     g+='<g class="col" data-i="'+i+'"><rect class="hit" x="'+x+'" y="'+pt+'" width="'+bw+'" height="'+(Hh-pt-pb)+'"/><path d="'+roundTop(x+2,y,w,bh,Math.min(4,w/2,bh))+'" style="fill:'+(sel[q]?'var(--series-1)':'#b9c8dc')+'"/></g>';
     if(q.slice(-1)==='1') g+='<text x="'+(x+2)+'" y="'+(Hh-8)+'">'+q.slice(0,4)+'</text>'; });
   svg.setAttribute('viewBox','0 0 '+W+' '+Hh); svg.innerHTML=g;
-  $('sTrendSub').textContent='Vehicule noi pe trimestru, '+qLabel(H.quarters[0])+' – '+qLabel(H.quarters[H.quarters.length-1])+'. Perioada aleasă e evidențiată.';
+  $('sTrendSub').textContent=(H.meta.bloc==='total'?'Prime înmatriculări (noi și uzate) pe trimestru, ':'Vehicule noi pe trimestru, ')+qLabel(H.quarters[0])+' – '+qLabel(H.quarters[H.quarters.length-1])+'. Perioada aleasă e evidențiată.';
   Array.prototype.forEach.call(svg.querySelectorAll('g.col'),function(el){ var i=+el.getAttribute('data-i'); var sh=function(e){ var t=e.touches?e.touches[0]:e; tip(t.clientX,t.clientY,qLabel(H.quarters[i])+': <b>'+fmt(vals[i])+'</b>'); };
     el.addEventListener('mousemove',sh); el.addEventListener('touchstart',sh,{passive:true}); el.addEventListener('mouseleave',hideTip); });
   if(!$('sCmp').hidden) renderSimpleCmp();
 }
 // România pe aceleași grupe: camioane = N1+N2+N3 rigide+speciale, autotractoare, autobuze = M2+M3, remorci = toate O
-var RO_GRP={'Tehergépkocsi':['N1 (<=3.5t)','N2 (3.5-12t)','N3 Rigide (>12t)','Speciale'],'Vontató':['N3 Autotractoare'],'Autóbusz':['Microbuze (M2)','Autobuze/autocare (M3)'],'Vontatmány':['Semiremorci (O)','Remorci grele (O3/O4)','Remorci usoare (O1/O2)']};
+var RO_GRP={'Teretna vozila':['N1 (<=3.5t)','N2 (3.5-12t)','N3 Rigide (>12t)','N3 Autotractoare'],'Autobusi':['Microbuze (M2)','Autobuze/autocare (M3)'],'Priključna vozila':['Semiremorci (O)','Remorci grele (O3/O4)','Remorci usoare (O1/O2)'],'Specijalna vozila':['Speciale'],'Tehergépkocsi':['N1 (<=3.5t)','N2 (3.5-12t)','N3 Rigide (>12t)','Speciale'],'Vontató':['N3 Autotractoare'],'Autóbusz':['Microbuze (M2)','Autobuze/autocare (M3)'],'Vontatmány':['Semiremorci (O)','Remorci grele (O3/O4)','Remorci usoare (O1/O2)']};
 function renderSimpleCmp(){
   if(!RO) return;
   var p=H.per[+$('sPer').value], ms=[]; p.q.forEach(function(q){ var y=q.slice(0,4), t=+q.slice(-1); for(var m=t*3-2;m<=t*3;m++) ms.push(y+(m<10?'0':'')+m); });
@@ -578,11 +580,11 @@ function renderSimpleCmp(){
   var ro={}; H.types.forEach(function(t){ var set={}; RO_GRP[t].forEach(function(n){ var i=RO.seg.indexOf(n); if(i>=0) set[i]=1; }); var v=0; RO.cube.forEach(function(c){ if(ys[c[0]]&&set[c[1]]&&c[6]===0) v+=c[10]; }); ro[t]=v; });
   var tot=0, rtot=0;
   var rows=H.types.map(function(t){ var v=sSum('nou',t,p.q); tot+=v||0; rtot+=ro[t]; return '<tr><td></td><td>'+esc(H.typeLabel[t])+'</td><td>'+(v==null?'—':fmt(v))+'</td><td>'+fmt(ro[t])+'</td><td>'+(ro[t]&&v!=null?(v/ro[t]).toLocaleString('ro-RO',{maximumFractionDigits:1})+'×':'—')+'</td></tr>'; }).join('');
-  $('sCmp').innerHTML='<h2>'+esc(H.meta.tara)+' vs. România – vehicule noi</h2><div class="sub">'+esc(p.l)+'. Pentru România: vehicule noi din DGPCI, grupate ca la KSH.</div>'+
+  $('sCmp').innerHTML='<h2>'+esc(H.meta.tara)+' vs. România – vehicule noi</h2><div class="sub">'+esc(p.l)+'. Pentru România: vehicule noi din DGPCI, grupate pe aceleași tipuri.</div>'+
     (have?'':'<div class="pm-note">România nu are încă date pentru toate lunile perioadei; comparația acoperă doar lunile disponibile.</div>')+
     '<div class="tblwrap"><table class="pm"><thead><tr><th></th><th>Tip vehicul</th><th>'+esc(H.meta.tara)+'</th><th>România</th><th>Raport</th></tr></thead><tbody>'+rows+
     '<tr style="font-weight:700"><td></td><td>Total</td><td>'+fmt(tot)+'</td><td>'+fmt(rtot)+'</td><td>'+(rtot?(tot/rtot).toLocaleString('ro-RO',{maximumFractionDigits:1})+'×':'—')+'</td></tr></tbody></table></div>'+
-    '<div class="pm-note">Definițiile diferă puțin: KSH numără „nou” vehiculul fabricat în anul înmatriculării sau în anul anterior.</div>';
+    '<div class="pm-note">'+(H.meta.cod==='hu'?'Definițiile diferă puțin: KSH numără „nou” vehiculul fabricat în anul înmatriculării sau în anul anterior.':'Pentru '+esc(H.meta.tara)+', „nou” = fabricat în anul curent; România include și vehiculele uzate cu prima înmatriculare în același an doar la filtrul separat, aici sunt doar cele noi.')+'</div>';
 }
 })();
 </script>
