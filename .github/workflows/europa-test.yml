@@ -1,0 +1,20 @@
+name: Test surse europene (fără publicare)
+on:
+  push:
+    paths: ['.github/workflows/europa-test.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Probe
+        run: |
+          set +e
+          {
+          r=$(curl -sS -m 60 -X POST -H 'Content-Type: application/json' -d '{"criteria":{"keywords":"Регистрирани ППС към дата"},"records_per_page":5}' https://data.egov.bg/api/listDatasets); echo "BG list: $(echo "$r" | head -c 2500)"
+          r=$(curl -sS -m 60 -X POST -H 'Content-Type: application/json' -d '{"criteria":{"org_ids":[113]},"records_per_page":3}' https://data.egov.bg/api/listDatasets); echo "BG org: $(echo "$r" | head -c 1500)"
+          curl -sS -m 60 "https://data.stat.gov.rs/Home/Result/150201?languageCode=sr-Latn" -o /tmp/r.html; echo "RS html: $(wc -c </tmp/r.html) $(grep -oE 'href="[^"]*(xls|csv|json|api|Export|export|odata)[^"]*"' /tmp/r.html | sort -u | head -20 | tr '\n' ' ')"
+          curl -sS -m 60 "https://data.stat.gov.rs/api/opendata/json/150201" -o /tmp/r.json -w "%{http_code}"; echo " RS api: $(head -c 800 /tmp/r.json)"
+          } > out.txt
+          while IFS= read -r l; do echo "::notice::$l"; done < out.txt
