@@ -44,11 +44,16 @@ def parse(pdf):
         seg = next((v for k, v in SEGS.items() if re.search(r'NEW ' + k, head)), None)
         if not seg or 'ELECTRICALLY' not in t.upper():
             continue
+        euro = len(re.findall(r'[+-]\d+,\d\b', t)) > len(re.findall(r'[+-]\d+\.\d\b', t))   # format 1.234 / +5,6
         for line in t.splitlines():
             m = re.match(r'^\s*([A-Z][A-Za-z .+\d]+?)\s{2,}(.*)$', line)
             if not m:
                 continue
             name = re.sub(r'\d+$', '', m.group(1).strip()).strip()
+            if name not in COUNTRY_RO and name.title() in COUNTRY_RO:
+                name = name.title()
+            if name.upper() == 'EU + EFTA + UK':
+                name = 'EU + EFTA + UK'
             if name not in COUNTRY_RO:
                 if os.environ.get('ACEA_DEBUG') and re.search(r'Romania|EUROPEAN|European', line):
                     print('DBG', seg, repr(line[:160]))
@@ -56,7 +61,7 @@ def parse(pdf):
             tok = [x for x in m.group(2).split() if NUM.match(x)]
             if len(tok) < 4:
                 continue
-            val = lambda s: int(s.replace(',', '').split('.')[0])
+            val = (lambda s: int(s.replace('.', '').split(',')[0])) if euro else (lambda s: int(s.replace(',', '').split('.')[0]))
             signed = lambda s: s[0] in '+-'
             if signed(tok[-1]):
                 tc, tp, rest = tok[-3], tok[-2], tok[:-3]
