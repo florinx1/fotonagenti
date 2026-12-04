@@ -20,8 +20,15 @@ COUNTRY_RO = {'Austria': 'Austria', 'Belgium': 'Belgia', 'Bulgaria': 'Bulgaria',
 NUM = re.compile(r'^[+-]?\d[\d,]*(\.\d+)?$')
 
 
+KNOWN = {(2024, 1): 'Q1-2024', (2024, 2): 'H1-2024', (2024, 3): 'Q1-Q3_2024', (2024, 4): '2024',
+         (2025, 1): 'Q1-2025-1', (2025, 2): 'Q1-Q2_2025', (2025, 3): 'Q3-2025', (2025, 4): 'fulll_year_2025',
+         (2026, 1): 'Q1-2026', (2026, 2): 'H1_2026', (2026, 3): 'Q1-Q3_2026'}   # numele reale de pe acea.auto (neuniforme)
+
+
 def fetch(year, q):
-    for lab in LBL[q]:
+    labs = ([KNOWN[(year, q)]] if (year, q) in KNOWN else []) + LBL[q] + [x + '-1' for x in LBL[q]] + \
+           (['full_year_{y}', 'fulll_year_{y}', 'Full-year_{y}'] if q == 4 else ['Q1-Q2_{y}'] if q == 2 else [])
+    for lab in labs:
         url = BASE + lab.format(y=year).replace(' ', '%20') + '.pdf'
         for attempt in range(3):
             f = tempfile.mktemp(suffix='.pdf')
@@ -55,10 +62,11 @@ def parse(pdf):
             if name.upper() == 'EU + EFTA + UK':
                 name = 'EU + EFTA + UK'
             if name not in COUNTRY_RO:
-                if os.environ.get('ACEA_DEBUG') and re.search(r'Romania|EUROPEAN|European', line):
-                    print('DBG', seg, repr(line[:160]))
+
                 continue
             tok = [x for x in m.group(2).split() if NUM.match(x)]
+            if os.environ.get('ACEA_DEBUG') and name in ('Bulgaria', 'Romania') or (os.environ.get('ACEA_DEBUG') and name.upper() == 'EUROPEAN UNION'):
+                print('DBG', os.path.basename(pdf)[-12:], seg, name, '|', ' '.join(m.group(2).split())[:150])
             if len(tok) < 4:
                 continue
             val = (lambda s: int(s.replace('.', '').split(',')[0])) if euro else (lambda s: int(s.replace(',', '').split('.')[0]))
