@@ -14,11 +14,14 @@ jobs:
           p(){ r=$(curl -sS -L -m 60 -o /tmp/b -w "%{http_code} %{size_download} %{content_type}" "$1" 2>&1); echo "$1 => $r | $(head -c 300 /tmp/b | tr -d '\n\r' | tr -s ' ')"; }
           {
           C="--ciphers DEFAULT@SECLEVEL=1"
-          B="https://api.cepik.gov.pl/pojazdy?wojewodztwo=14&data-od=20261001&data-do=20261031&typ-daty=1&tylko-zarejestrowane=true&limit=500"
-          for q in "&filter%5Brodzaj-pojazdu%5D=SAMOCH%C3%93D%20CI%C4%98%C5%BBAROWY" "&filter%5Bpochodzenie-pojazdu%5D=NOWY%20ZAKUPIONY%20W%20KRAJU" "&filter%5Bpochodzenie-pojazdu%5D=NOWY%20ZAKUPIONY%20W%20KRAJU&filter%5Brodzaj-pojazdu%5D=CI%C4%84GNIK%20SAMOCHODOWY"; do
-            sleep 15; t=$(date +%s)
-            curl -sS $C -m 180 -o /tmp/b -w "%{http_code}" "$B$q" > /tmp/c; echo "PL q=[$q] $(cat /tmp/c) $(( $(date +%s)-t ))s $(python3 -c "import json,collections;d=json.load(open('/tmp/b'));print(d['links'].get('last','')[-90:], len(d['data']), collections.Counter(x['attributes']['rodzaj-pojazdu'] for x in d['data']).most_common(4), collections.Counter(x['attributes']['pochodzenie-pojazdu'] for x in d['data']).most_common(3))" 2>&1 | tail -c 500 | tr '\n' ' ')"
-          done
-          echo "CZ html: $(curl -sS --compressed -m 30 https://www.dataovozidlech.cz/ | tr -d '\n' | cut -c1-920)"
+          curl -sS $C -m 60 "https://api.cepik.gov.pl/slowniki/rodzaj-pojazdu" -o /tmp/s; echo "PL rodzaje: $(python3 -c "import json;d=json.load(open('/tmp/s'));print([(x['klucz-slownika'],x.get('liczba-wystapien')) for x in d['data']['attributes']['dostepne-rekordy-slownika'] if (x.get('liczba-wystapien') or 0)>20000])" 2>&1 | cut -c1-1500)"
+          sleep 10
+          curl -sS $C -m 60 "https://api.cepik.gov.pl/slowniki/wojewodztwa" -o /tmp/s; echo "PL woj: $(head -c 1200 /tmp/s | tr -d '\n' | grep -oE '"(klucz-slownika|wartosc-slownika)":"[^"]*"' | tr '\n' ' ')"
+          sleep 10
+          B="https://api.cepik.gov.pl/pojazdy?wojewodztwo=02&data-od=20260101&data-do=20261031&typ-daty=1&tylko-zarejestrowane=true&limit=500&pokaz-wszystkie-pola=true&filter%5Bpochodzenie-pojazdu%5D=NOWY%20ZAKUPIONY%20W%20KRAJU&filter%5Brodzaj-pojazdu%5D=AUTOBUS"
+          t=$(date +%s); curl -sS $C -m 300 -o /tmp/b -w "%{http_code}" "$B" > /tmp/c; echo "PL an: $(cat /tmp/c) $(( $(date +%s)-t ))s $(python3 -c "import json,collections;d=json.load(open('/tmp/b'));print(d['links'].get('last','')[60:140], len(d['data']));a=d['data'][0]['attributes'];print({k:a[k] for k in ['marka','typ','model','kategoria-pojazdu','podrodzaj-pojazdu','przeznaczenie-pojazdu','rodzaj-paliwa','dopuszczalna-masa-calkowita','data-pierwszej-rejestracji-w-kraju','rodzaj-pierwszego-paliwa-alternatywnego']})" 2>&1 | tail -c 900 | tr '\n' ' ')"
+          sleep 10
+          t=$(date +%s); curl -sS $C -m 300 -o /tmp/b -w "%{http_code}" "https://api.cepik.gov.pl/pojazdy?data-od=20261001&data-do=20261031&typ-daty=1&tylko-zarejestrowane=true&limit=10&filter%5Brodzaj-pojazdu%5D=AUTOBUS" > /tmp/c; echo "PL fara woj: $(cat /tmp/c) $(( $(date +%s)-t ))s $(head -c 300 /tmp/b)"
+          echo "CZ: $(curl -sS -i --compressed -m 30 https://www.dataovozidlech.cz/ | head -c 1500 | tr -d '\r' | tr '\n' '|')"
           } > out.txt
           while IFS= read -r l; do echo "::notice::$l"; done < out.txt
