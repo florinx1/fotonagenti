@@ -118,6 +118,8 @@ def main():
                 prv = ytd.get((y, q - 1), {}).get(seg, {}).get(c) if q > 1 else {'tot': 0, 'ev': 0, 'diesel': 0}
                 if cur is None or prv is None:
                     continue
+                if cur['tot'] < prv['tot'] or (cur['tot'] == 0 and prv['tot'] > 0):
+                    continue                           # cumulat incoerent între comunicate (revizii ACEA): trimestrul rămâne necunoscut
                 data.setdefault(c, {}).setdefault(seg, {})[qk] = {k: max(0, cur[k] - prv[k]) for k in ('tot', 'ev', 'diesel')}
     quarters = sorted(quarters)
     out = dict(meta=dict(tara='Europa pe țări', cod='eu', acea=True,
