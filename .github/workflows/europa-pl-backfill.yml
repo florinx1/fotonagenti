@@ -1,0 +1,55 @@
+name: Polonia – încărcare istoric (o singură dată)
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/europa-pl-backfill.yml']
+permissions:
+  contents: write
+jobs:
+  luni:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        r: ['202301-202306', '202307-202312', '202401-202406', '202407-202412', '202501-202506', '202507-202512', '202601-202605', '202606-202611']
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: main }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install -q pandas pyarrow
+      - name: Descărcare CEPiK ${{ matrix.r }}
+        run: |
+          A=${{ matrix.r }}; E=${A#*-}; P=$(date -d "$(date +%Y-%m-01) -1 day" +%Y%m)
+          if [ "$E" \> "$P" ]; then A="${A%-*}-$P"; fi
+          python europa/pl/pl_monthly.py $A
+      - name: Salvare
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add europa/pl/db
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -qm "Polonia: istoric ${{ matrix.r }}"
+          for i in 1 2 3 4 5 6 7 8; do git pull --rebase -q origin main && git push -q && break; sleep $((RANDOM % 30 + 10)); done
+  publicare:
+    needs: luni
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: main }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install -q pandas pyarrow
+      - name: Construire și publicare
+        run: |
+          python europa/build_eu.py pl | sed 's/^/::notice::/'
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/eu_pl.json
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -qm "Piețe europene: Polonia publicată"
+          for i in 1 2 3 4 5; do git pull --rebase -q origin main && git push -q && break; sleep 20; done

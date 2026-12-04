@@ -7,10 +7,21 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'dgpci'))
 from brands import norm_brand, CHINESE
 
 CC = sys.argv[1]
-META = {'es': dict(tara='Spania', sursa='DGT – Dirección General de Tráfico, microdatos de matriculaciones (lunar)',
-                   url='https://www.dgt.es/menusecundario/dgt-en-cifras/', regiune='Provincie',
-                   fin='Renting', nota='Vehicule noi + vehicule înscrise ca uzate cu prima înmatriculare în același an. '
-                   'La vehiculele finalizate de carosieri se ia marca șasiului (marca de bază).')}[CC]
+META = {
+    'es': dict(tara='Spania', sursa='DGT – Dirección General de Tráfico, microdatos de matriculaciones (lunar)',
+               url='https://www.dgt.es/menusecundario/dgt-en-cifras/', regiune='Provincii',
+               regiuneNota='Provincia de domiciliu a vehiculului (societățile de renting apar adesea la sediu, de ex. Madrid)',
+               fin='Renting', finNota='Vehicule înmatriculate cu indicativ de renting în registrul DGT · cota de renting pe mărci',
+               nota='Vehicule noi + vehicule înscrise ca uzate cu prima înmatriculare în același an. '
+                    'La vehiculele finalizate de carosieri se ia marca șasiului (marca de bază).'),
+    'pl': dict(tara='Polonia', sursa='CEPiK – Centralna Ewidencja Pojazdów, Ministerstwo Cyfryzacji (API date deschise)',
+               url='https://api.cepik.gov.pl', regiune='Voievodate',
+               regiuneNota='Voievodatul în care a fost înmatriculat vehiculul',
+               fin=None, finNota='',
+               nota='Vehicule înmatriculate prima dată în Polonia: noi + importate uzate cu prima înmatriculare (în străinătate) '
+                    'în același an. Segmentul se stabilește după tipul de vehicul CEPiK și masa maximă autorizată '
+                    '(N1 ≤3,5 t, N2 ≤12 t, autobuze ≤5 t = M2). CEPiK nu publică varianta de teren (G) și nici datele de leasing.'),
+}[CC]
 base = os.path.join(os.path.dirname(__file__), CC)
 d = pd.concat([pd.read_parquet(p) for p in sorted(glob.glob(f'{base}/db/rec_*.parquet'))], ignore_index=True)
 d['brand_n'] = [norm_brand(b, m, c) for b, m, c in zip(d.brand, d.model, d.cat)]

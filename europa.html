@@ -163,7 +163,7 @@ function adapt(x){
   var pk=x.supras.indexOf('Pick-up'), ren=x.fins.indexOf('Renting');
   x.bodies=['Pick-up','Altele'];
   x.cube=x.cube.map(function(c){ return [c[0],c[1],c[2],c[3],c[4],c[7]===pk?0:1,c[5],c[6],c[7],c[8]===ren?1:0,c[c.length-1]]; });
-  x.fins=['Fără renting','Renting'];
+  x.fins=x.meta.fin?['Fără '+x.meta.fin.toLowerCase(),x.meta.fin]:['Nespecificat'];
   x.meta.source=x.meta.sursa; x.meta.note=x.meta.nota; x.meta.generated=x.meta.generat;
   return x;
 }
@@ -190,11 +190,13 @@ function init(data){
   $('hdrTitle').textContent='Piața '+D.meta.tara+' – analiză';
   document.title='Piața '+D.meta.tara+' – analiză — Foton by Inter Cargo';
   $('hdrSub').textContent='Vehicule comerciale · '+D.meta.sursa.split(' –')[0]+' · date până la '+MONF[lm-1]+' '+ly;
-  $('fFin').innerHTML='<option value="all">Toate</option><option value="0">Fără renting</option><option value="1">Renting</option>';
-  $('finTitle').textContent='Renting (închiriere pe termen lung)';
-  $('finSub').textContent='Vehicule înmatriculate cu indicativ de renting în registrul DGT · cota de renting pe mărci';
-  $('ctyTitle').textContent=D.meta.regiune==='Provincie'?'Provincii':'Regiuni';
-  $('ctySub').textContent='Provincia de domiciliu a vehiculului (societățile de renting apar adesea la sediu, de ex. Madrid)';
+  if(D.meta.fin){
+    $('fFin').innerHTML='<option value="all">Toate</option><option value="0">Fără '+esc(D.meta.fin.toLowerCase())+'</option><option value="1">'+esc(D.meta.fin)+'</option>';
+    $('finTitle').textContent=D.meta.fin==='Renting'?'Renting (închiriere pe termen lung)':D.meta.fin;
+    $('finSub').textContent=D.meta.finNota;
+  } else { $('lFin').hidden=true; $('fin').closest('section').hidden=true; }
+  $('ctyTitle').textContent=D.meta.regiune;
+  $('ctySub').textContent=D.meta.regiuneNota;
   $('cmpBtn').addEventListener('click',toggleCmp);
   $('meta').innerHTML='Sursa: '+esc(D.meta.source)+'. '+esc(D.meta.note)+' Actualizat: '+esc(D.meta.generated)+'.';
   $('loading').hidden=true; $('app').hidden=false;
@@ -343,11 +345,11 @@ function renderSupra(cur,prev){
 var supAll=false;
 function renderFin(cur,prev){
   var L=cur.fin[1]||0, pL=prev?(prev.fin[1]||0):0;
-  var h='<div class="hbar"><span class="lbl"><b>Cotă renting</b></span><span class="trk"><span class="fill" style="width:'+(cur.tot?L/cur.tot*100:0)+'%"></span></span><span class="val">'+(cur.tot?(L/cur.tot*100).toLocaleString('ro-RO',{maximumFractionDigits:1}):'0')+'%</span></div>';
-  if(prev&&prev.tot) h+='<div class="pm-note">Anul anterior: '+(pL/prev.tot*100).toLocaleString('ro-RO',{maximumFractionDigits:1})+'% · renting '+delta(pct(L,pL))+' în unități</div>';
+  var h='<div class="hbar"><span class="lbl"><b>Cotă '+esc((D.meta.fin||'').toLowerCase())+'</b></span><span class="trk"><span class="fill" style="width:'+(cur.tot?L/cur.tot*100:0)+'%"></span></span><span class="val">'+(cur.tot?(L/cur.tot*100).toLocaleString('ro-RO',{maximumFractionDigits:1}):'0')+'%</span></div>';
+  if(prev&&prev.tot) h+='<div class="pm-note">Anul anterior: '+(pL/prev.tot*100).toLocaleString('ro-RO',{maximumFractionDigits:1})+'% · '+esc((D.meta.fin||'').toLowerCase())+' '+delta(pct(L,pL))+' în unități</div>';
   D.fins.forEach(function(f,i){ var v=cur.fin[i]||0; h+='<div class="hbar"><span class="lbl">'+esc(f)+'</span><span class="trk"><span class="fill" style="width:'+(cur.tot?v/cur.tot*100:0)+'%"></span></span><span class="val">'+fmt(v)+'</span></div>'; });
   var arr=Object.keys(cur.brand).map(function(b){return [+b,cur.brand[b],cur.bfin[b]||0];}).filter(function(a){return a[1]>=10;}).sort(function(a,b){return b[1]-a[1];}).slice(0,12);
-  if(arr.length){ h+='<div class="tblwrap" style="margin-top:8px"><table class="pm"><thead><tr><th>#</th><th>Marca (min. 10 buc.)</th><th>Total</th><th>Renting</th><th>Cotă renting</th></tr></thead><tbody>'+arr.map(function(a,i){ var hi=D.fotonIdx.indexOf(a[0])>=0; return '<tr class="'+(hi?'hi':'')+'"><td>'+(i+1)+'</td><td>'+esc(D.brands[a[0]])+'</td><td>'+fmt(a[1])+'</td><td>'+fmt(a[2])+'</td><td>'+(a[2]/a[1]*100).toLocaleString('ro-RO',{maximumFractionDigits:0})+'%</td></tr>'; }).join('')+'</tbody></table></div>'; }
+  if(arr.length){ h+='<div class="tblwrap" style="margin-top:8px"><table class="pm"><thead><tr><th>#</th><th>Marca (min. 10 buc.)</th><th>Total</th><th>'+esc(D.meta.fin||'')+'</th><th>Cotă</th></tr></thead><tbody>'+arr.map(function(a,i){ var hi=D.fotonIdx.indexOf(a[0])>=0; return '<tr class="'+(hi?'hi':'')+'"><td>'+(i+1)+'</td><td>'+esc(D.brands[a[0]])+'</td><td>'+fmt(a[1])+'</td><td>'+fmt(a[2])+'</td><td>'+(a[2]/a[1]*100).toLocaleString('ro-RO',{maximumFractionDigits:0})+'%</td></tr>'; }).join('')+'</tbody></table></div>'; }
   $('fin').innerHTML=h;
 }
 function renderSegs(p,fuelSel,hasPrev,pyl){
@@ -397,11 +399,12 @@ function renderFoton(p){
   var all=D.foton.filter(kf).reduce(function(s,r){return s+r.n;},0);
   var h='<h2>FOTON în statistica oficială – '+esc(D.meta.tara)+'</h2><div class="sub">Toate segmentele · '+esc(D.periods[+$('fPer').value].label)+' · total din 2023: '+fmt(all)+' vehicule</div>';
   if(!rows.length){ h+='<div class="empty">FOTON nu apare în statistică pentru această perioadă. Absența din statistică nu înseamnă neapărat că nu au existat livrări.</div>'; $('fotonCard').innerHTML=h; return; }
-  var g={}; rows.forEach(function(r){ var k=[r.model,r.carosier,r.cat,r.comb,r.nou?1:0].join('|'); g[k]=g[k]||{r:r,n:0,reg:{},ren:0}; g[k].n+=r.n; g[k].reg[r.regiune]=(g[k].reg[r.regiune]||0)+r.n; if(r.fin==='Renting') g[k].ren+=r.n; });
+  var g={}; rows.forEach(function(r){ var k=[r.model,r.carosier,r.cat,r.comb,r.nou?1:0].join('|'); g[k]=g[k]||{r:r,n:0,reg:{},ren:0}; g[k].n+=r.n; g[k].reg[r.regiune]=(g[k].reg[r.regiune]||0)+r.n; if(D.meta.fin&&r.fin===D.meta.fin) g[k].ren+=r.n; });
   var arr=Object.keys(g).map(function(k){return g[k];}).sort(function(a,b){return b.n-a.n;});
-  h+='<div class="tblwrap"><table class="pm"><thead><tr><th></th><th>Model (denumire oficială)</th><th>Carosier</th><th>Tip</th><th>Categ.</th><th>Combustibil</th><th>Renting</th><th>Provincii</th><th>Buc.</th></tr></thead><tbody>'+
+  var hasC=arr.some(function(x){return x.r.carosier;}), hasF=!!D.meta.fin;
+  h+='<div class="tblwrap"><table class="pm"><thead><tr><th></th><th>Model (denumire oficială)</th>'+(hasC?'<th>Carosier</th>':'')+'<th>Tip</th><th>Categ.</th><th>Combustibil</th>'+(hasF?'<th>'+esc(D.meta.fin)+'</th>':'')+'<th>'+esc(D.meta.regiune)+'</th><th>Buc.</th></tr></thead><tbody>'+
     arr.map(function(x){ var r=x.r, reg=Object.keys(x.reg).sort(function(a,b){return x.reg[b]-x.reg[a];}).slice(0,3).map(function(k){return k+' '+x.reg[k];}).join(', ');
-      return '<tr><td></td><td><b>'+esc(r.marca+' '+r.model)+'</b></td><td>'+esc(r.carosier||'–')+'</td><td>'+(r.nou?'Nou':'Uzat, an curent')+'</td><td>'+esc(r.cat)+'</td><td>'+esc(r.comb)+'</td><td>'+(x.ren||'–')+'</td><td style="white-space:normal;text-align:left">'+esc(reg)+'</td><td>'+x.n+'</td></tr>'; }).join('')+'</tbody></table></div>';
+      return '<tr><td></td><td><b>'+esc(r.marca+' '+r.model)+'</b>'+(r.tip?'<div style="font-size:11px;color:var(--text-muted)">tip '+esc(r.tip)+'</div>':'')+'</td>'+(hasC?'<td>'+esc(r.carosier||'–')+'</td>':'')+'<td>'+(r.nou?'Nou':'Uzat, an curent')+'</td><td>'+esc(r.cat)+'</td><td>'+esc(r.comb)+'</td>'+(hasF?'<td>'+(x.ren||'–')+'</td>':'')+'<td style="white-space:normal;text-align:left">'+esc(reg)+'</td><td>'+x.n+'</td></tr>'; }).join('')+'</tbody></table></div>';
   $('fotonCard').innerHTML=h;
 }
 // ---- Comparație cu România, doar la cerere ----
