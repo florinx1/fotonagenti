@@ -14,7 +14,8 @@ META = {'es': dict(tara='Spania', sursa='DGT – Dirección General de Tráfico,
 base = os.path.join(os.path.dirname(__file__), CC)
 d = pd.concat([pd.read_parquet(p) for p in sorted(glob.glob(f'{base}/db/rec_*.parquet'))], ignore_index=True)
 d['brand_n'] = [norm_brand(b, m, c) for b, m, c in zip(d.brand, d.model, d.cat)]
-d['model_k'] = d.model.fillna('').str[:30].replace('', 'Nespecificat')
+m = d.model.fillna('').str.upper().str.replace(r'[.,;].*$', '', regex=True).str.replace(r'\s+BJ\w.*$', '', regex=True).str.strip()
+d['model_k'] = m.str[:30].replace('', 'Nespecificat')
 
 SEG = ['N1 (<=3.5t)', 'N2 (3.5-12t)', 'N3 Rigide (>12t)', 'N3 Autotractoare', 'Microbuze (M2)', 'Autobuze/autocare (M3)',
        'Semiremorci (O)', 'Remorci grele (O3/O4)', 'Remorci usoare (O1/O2)']
@@ -26,25 +27,27 @@ FUELS = ['Diesel', 'Electric', 'Hibrid', 'Benzina', 'Gaz (GPL/GNC/GNL)', 'Hidrog
 d.loc[~d.fuel_group.isin(FUELS), 'fuel_group'] = 'Altul'
 # modelele rare (sub 3 bucăți în toată perioada, per marcă) se strâng în „Altele”
 mc = d.groupby(['brand_n', 'model_k'])['count'].transform('sum')
-d.loc[mc < 3, 'model_k'] = 'Altele'
+d.loc[mc < 10, 'model_k'] = 'Altele'
 
+bc = d.groupby('brand_n')['count'].transform('sum')
+d.loc[(bc < 5) & ~d.brand_n.isin(['FOTON', 'FOTON CAVAN']), ['brand_n', 'model_k']] = ['Alte mărci (sub 5 buc.)', 'Altele']
 months = sorted(d.ym.unique())
 ix = lambda l: {v: i for i, v in enumerate(l)}
 brands = sorted(d.brand_n.unique()); models = sorted(d.model_k.unique()); counties = sorted(d.county.unique())
 supras = sorted(d.supra.unique()); cats = sorted(d.cat.unique()); fins = sorted(d.fin.unique()); owners = sorted(d.owner.unique())
 I = dict(ym=ix(months), s=ix(SEG), b=ix(brands), m=ix(models), c=ix(counties), f=ix(FUELS), u=ix(supras), e=ix(cats),
          fi=ix(fins), ow=ix(owners))
-g = d.groupby(['ym', 'segment', 'brand_n', 'model_k', 'fuel_group', 'kind', 'cat', 'supra', 'fin', 'owner'])['count'].sum().reset_index()
+g = d.groupby(['ym', 'segment', 'brand_n', 'model_k', 'fuel_group', 'kind', 'cat', 'supra', 'fin'])['count'].sum().reset_index()
 cube = [[I['ym'][r.ym], I['s'][r.segment], I['b'][r.brand_n], I['m'][r.model_k], I['f'][r.fuel_group], int(r.kind),
-         I['e'][r.cat], I['u'][r.supra], I['fi'][r.fin], I['ow'][r.owner], int(r.count)] for r in g.itertuples()]
+         I['e'][r.cat], I['u'][r.supra], I['fi'][r.fin], int(r.count)] for r in g.itertuples()]
 gc = d.groupby(['ym', 'segment', 'county', 'brand_n', 'kind'])['count'].sum().reset_index()
 cty = [[I['ym'][r.ym], I['s'][r.segment], I['c'][r.county], I['b'][r.brand_n], int(r.kind), int(r.count)] for r in gc.itertuples()]
 fot = d[d.brand_n.isin(['FOTON', 'FOTON CAVAN'])]
 fot = fot.groupby(['ym', 'brand', 'bodybuilder', 'model', 'tipo_itv', 'cat', 'fuel_group', 'county', 'kind', 'fin', 'owner'])['count'].sum().reset_index()
 foton = [dict(ym=r.ym, marca=r.brand, carosier=r.bodybuilder, model=r.model, tip=r.tipo_itv, cat=r.cat, comb=r.fuel_group,
               regiune=r.county, nou=int(r.kind) == 0, fin=r.fin, detinator=r.owner, n=int(r.count)) for r in fot.itertuples()]
-out = dict(meta=dict(META, cod=CC, generat=datetime.datetime.utcnow().strftime('%Y-%m-%d %H:%M UTC'),
-                     cols='ym,s,b,m,f,k,e,u,fi,ow,n'),
+out = dict(meta=dict(META, cod=CC, generat=datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d %H:%M UTC'),
+                     cols='ym,s,b,m,f,k,e,u,fi,n'),
            months=months, seg=SEG, segLabel=SEGL, brands=brands, models=models, counties=counties, fuels=FUELS,
            supras=supras, eucats=cats, fins=fins, owners=owners, chinese=sorted(set(brands) & CHINESE),
            cube=cube, cty=cty, foton=foton)

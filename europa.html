@@ -162,7 +162,7 @@ fetch('data/eu_'+CC+'.json',{cache:'no-cache'}).then(function(r){return r.json()
 function adapt(x){
   var pk=x.supras.indexOf('Pick-up'), ren=x.fins.indexOf('Renting');
   x.bodies=['Pick-up','Altele'];
-  x.cube=x.cube.map(function(c){ return [c[0],c[1],c[2],c[3],c[4],c[7]===pk?0:1,c[5],c[6],c[7],c[8]===ren?1:0,c[10]]; });
+  x.cube=x.cube.map(function(c){ return [c[0],c[1],c[2],c[3],c[4],c[7]===pk?0:1,c[5],c[6],c[7],c[8]===ren?1:0,c[c.length-1]]; });
   x.fins=['Fără renting','Renting'];
   x.meta.source=x.meta.sursa; x.meta.note=x.meta.nota; x.meta.generated=x.meta.generat;
   return x;
