@@ -616,3 +616,10 @@ label{color:#4a5561;letter-spacing:.01em}
 .home-tile--mele .home-tile-arrow{position:static!important;margin-left:auto;background:#3A4759;color:#fff}
 .home-tile--mele:hover{border-color:#05C3DE}
 @media(min-width:760px){.home-menu>.home-tile.home-tile--mele:not(.home-tile--photo):not(.home-tile--hero){flex-direction:row;align-items:center;padding:16px 22px}.home-menu>.home-tile.home-tile--mele:not(.home-tile--photo):not(.home-tile--hero) .home-tile-arrow{position:static}}
+
+/* secțiunea de jos: numai pentru Aftersales */
+.home-head--after{margin-top:26px}
+.home-menu--after>.home-tile.home-tile--service{grid-column:1/-1;background:#fff;border:1px dashed #b9c2cc;border-left:5px solid #3A4759;flex-direction:row;align-items:center;padding:16px 18px;min-height:0}
+.home-tile--service::before{background:#3A4759}
+.home-tile--service .home-tile-kicker{color:#5d6670}.home-tile--service .home-tile-title{color:#3A4759;font-weight:800;letter-spacing:.03em;text-transform:uppercase}
+@media(min-width:760px){.home-menu--after>.home-tile.home-tile--service .home-tile-arrow{position:static}}
