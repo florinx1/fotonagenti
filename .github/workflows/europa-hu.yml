@@ -1,8 +1,8 @@
-name: Piețe europene – Ungaria (KSH)
+name: Piețe europene – Ungaria (KSH) și Europa pe țări (ACEA)
 on:
   push:
     branches: [main]
-    paths: ['europa/hu/**', '.github/workflows/europa-hu.yml']
+    paths: ['europa/hu/**', 'europa/acea/**', '.github/workflows/europa-hu.yml']
   schedule:
     - cron: '23 6 * * 1'   # săptămânal; KSH publică trimestrial
   workflow_dispatch:
@@ -11,17 +11,21 @@ permissions:
 jobs:
   ungaria:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with: { ref: main }
       - name: KSH
         run: python3 europa/hu/hu_update.py | sed 's/^/::notice::/'
+      - name: ACEA
+        run: |
+          sudo apt-get install -y -qq poppler-utils >/dev/null 2>&1
+          python3 europa/acea/acea_update.py | sed 's/^/::notice::/'
       - name: Publicare
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/eu_hu.json
+          git add data/eu_hu.json data/eu_acea.json
           if git diff --cached --quiet; then exit 0; fi
-          git commit -qm "Piețe europene: Ungaria actualizată"
+          git commit -qm "Piețe europene: Ungaria și ACEA actualizate"
           for i in 1 2 3 4 5; do git pull --rebase -q origin main && git push -q && break; sleep 15; done

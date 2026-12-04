@@ -152,12 +152,12 @@ function delta(v,suffix){ if(v===null||!isFinite(v)) return '<span class="flat">
 function ymLabel(ym){ return MON[+ym.slice(4)-1]+' '+ym.slice(0,4); }
 
 // Țările: separat fiecare; comparația cu România doar la cerere (butonul „Compară cu România”)
-var TARI=[{c:'es',n:'Spania'},{c:'pl',n:'Polonia'},{c:'cz',n:'Cehia'},{c:'hu',n:'Ungaria'},{c:'de',n:'Germania'},{c:'bg',n:'Bulgaria'},{c:'rs',n:'Serbia'},{c:'eu',n:'UE pe țări'}];
-var DISPON={es:1,hu:1};
+var TARI=[{c:'es',n:'Spania'},{c:'pl',n:'Polonia'},{c:'cz',n:'Cehia'},{c:'hu',n:'Ungaria'},{c:'de',n:'Germania'},{c:'bg',n:'Bulgaria'},{c:'rs',n:'Serbia'},{c:'eu',n:'Europa pe țări'}];
+var DISPON={es:1,hu:1,bg:1,eu:1};
 var CC=(location.search.match(/[?&]t=([a-z]{2})/)||[])[1]; if(!DISPON[CC]) CC='es';
 $('tabs').innerHTML=TARI.map(function(t){ return DISPON[t.c]?'<a href="?t='+t.c+'" class="'+(t.c===CC?'on':'')+'">'+t.n+'</a>':'<a class="off" title="În pregătire">'+t.n+' · în curând</a>'; }).join('');
 var RO=null;
-fetch('data/eu_'+CC+'.json',{cache:'no-cache'}).then(function(r){return r.json();}).then(function(x){ if(x.meta&&x.meta.simple) initSimple(x); else init(adapt(x)); }).catch(function(e){
+fetch('data/eu_'+(CC==='bg'||CC==='eu'?'acea':CC)+'.json',{cache:'no-cache'}).then(function(r){return r.json();}).then(function(x){ if(x.meta&&x.meta.acea) initAcea(x, CC==='bg'?'Bulgaria':'Uniunea Europeană'); else if(x.meta&&x.meta.simple) initSimple(x); else init(adapt(x)); }).catch(function(e){
   $('loading').textContent='Datele nu au putut fi încărcate. Verifică conexiunea și redeschide pagina.'; });
 // aduce cubul european la forma folosită de pagina României: [ym,s,b,m,f,o,k,e,u,fi,n]
 function adapt(x){
@@ -453,7 +453,7 @@ function renderCmp(){
   for(var i=0;i<8;i++) h+='<tr><td>'+(i+1)+'</td><td>'+esc(ta[i]||'')+'</td><td>'+(ta[i]?sh(a.br[ta[i]],a.tot):'')+'</td><td style="text-align:left">'+esc(tb[i]||'')+'</td><td>'+(tb[i]?sh(b.br[tb[i]],b.tot):'')+'</td></tr>';
   $('cmpCard').innerHTML=h+'</tbody></table></div>';
 }
-window.addEventListener('resize',function(){ if(D) render(); if(H) renderSimple(); });
+window.addEventListener('resize',function(){ if(D) render(); if(H) renderSimple(); if(A) renderAcea(); });
 // ---- Țări cu date oficiale doar agregate (ex. Ungaria – KSH, trimestrial, fără mărci) ----
 var H=null;
 function qLabel(q){ return 'T'+q.slice(-1)+' '+q.slice(0,4); }
@@ -486,6 +486,66 @@ function initSimple(x){
 }
 function sSum(block,t,qs){ var v=0,ok=true; qs.forEach(function(q){ var i=H.quarters.indexOf(q); var x=i<0?null:H[block][t][i]; if(x==null) ok=false; else v+=x; }); return ok?v:null; }
 function prevQ(qs){ return qs.map(function(q){return (+q.slice(0,4)-1)+q.slice(4);}); }
+// ---- ACEA: totaluri pe țări (Bulgaria și „Europa pe țări”) ----
+var A=null;
+function initAcea(x,defC){
+  A=x; var qs=x.quarters, last=qs[qs.length-1], ly=last.slice(0,4), per=[];
+  var yq=qs.filter(function(q){return q.slice(0,4)===ly;});
+  per.push({l:ly+' cumulat ('+yq.map(qLabel).join(', ')+')',q:yq}); per.push({l:'Trimestrul '+qLabel(last),q:[last]});
+  for(var y=+ly-1;y>=+qs[0].slice(0,4);y--){ var a=qs.filter(function(q){return +q.slice(0,4)===y;}); per.push({l:'Anul '+y+(a.length<4?' ('+a.length+' trim.)':''),q:a}); }
+  qs.slice().reverse().forEach(function(q){ if(q!==last) per.push({l:'Trimestrul '+qLabel(q),q:[q]}); });
+  A.per=per;
+  var grp=['Uniunea Europeană','UE + AELS + Regatul Unit','AELS (EFTA)'], cs=x.countries.filter(function(c){return grp.indexOf(c)<0;}).sort(function(a,b){return a.localeCompare(b,'ro');});
+  A.list=cs; A.grp=grp;
+  var title=CC==='bg'?'Piața Bulgaria – analiză':'Piețe europene pe țări – analiză';
+  $('hdrTitle').textContent=title; document.title=title+' — Foton by Inter Cargo';
+  $('hdrSub').textContent='Vehicule comerciale noi · ACEA · date până la '+qLabel(last);
+  var s=$('simple');
+  s.innerHTML='<div class="pm-filters"><label>Țara<select id="aC">'+grp.filter(function(g){return x.countries.indexOf(g)>=0;}).concat(cs).map(function(c){return '<option'+(c===defC?' selected':'')+'>'+esc(c)+'</option>';}).join('')+'</select></label>'+
+    '<label>Perioada<select id="aP">'+per.map(function(p,i){return '<option value="'+i+'">'+esc(p.l)+'</option>';}).join('')+'</select></label>'+
+    '<label>Segment<select id="aS"><option value="all">Toate vehiculele comerciale</option>'+x.segs.map(function(k){return '<option value="'+k+'">'+esc(x.segLabel[k])+'</option>';}).join('')+'</select></label></div>'+
+    '<p class="pm-note">'+esc(x.meta.nota)+'</p><p class="pm-note" id="aNote"></p>'+
+    '<section class="pm-kpis" id="aK"></section>'+
+    '<section class="pm-card"><h2 id="aTT">Evoluție trimestrială</h2><div class="sub" id="aTS"></div><svg class="chart" id="aTr" height="190" role="img" aria-label="Înmatriculări trimestriale"></svg></section>'+
+    '<section class="pm-card"><h2>Clasament pe țări</h2><div class="sub" id="aRS"></div><div class="tblwrap" id="aR"></div><button class="pm-more" id="aMore"></button></section>'+
+    '<p class="pm-note">Sursa: <a href="'+esc(x.meta.url)+'" target="_blank" rel="noopener">'+esc(x.meta.sursa)+'</a>. Actualizat: '+esc(x.meta.generat)+'.</p>';
+  $('loading').hidden=true; s.hidden=false;
+  ['aC','aP','aS'].forEach(function(id){ $(id).addEventListener('change',renderAcea); });
+  $('aMore').onclick=function(){ aAll=!aAll; renderAcea(); };
+  renderAcea();
+}
+var aAll=false;
+function aSum(c,seg,qs,field){ var d=A.data[c]; if(!d||(seg!=='all'&&!d[seg])) return null; var v=0, ok=true; (seg==='all'?A.segs:[seg]).forEach(function(s){ qs.forEach(function(q){ var x=d[s]&&d[s][q]; if(!x){ if(s!=='medium') ok=false; } else v+=x[field||'tot']; }); }); return ok?v:null; }
+function renderAcea(){
+  var c=$('aC').value, p=A.per[+$('aP').value], seg=$('aS').value, pq=prevQ(p.q), hasPrev=pq.every(function(q){return A.quarters.indexOf(q)>=0;});
+  $('aNote').textContent=hasPrev?'Comparație cu aceeași perioadă a anului anterior.':'Nu există date comparabile din anul anterior în bază.';
+  var k='', ro=c!=='România';
+  var tot=aSum(c,'all',p.q), ptot=hasPrev?aSum(c,'all',pq):null, ev=aSum(c,'all',p.q,'ev');
+  k+=kpi(esc(c)+' · total noi',tot==null?'—':fmt(tot),(hasPrev&&ptot?delta(pct(tot,ptot))+' față de anul trecut':'')+(ro?'<br>România: '+fmt(aSum('România','all',p.q)||0):''));
+  A.segs.forEach(function(s){ var v=aSum(c,s,p.q), pv=hasPrev?aSum(c,s,pq):null, e=aSum(c,s,p.q,'ev');
+    k+=kpi(esc(A.segLabel[s]),v==null?'—':fmt(v),(hasPrev&&pv?delta(pct(v,pv))+' față de anul trecut':'')+(v?'<br>electrice '+(e/v*100).toLocaleString('ro-RO',{maximumFractionDigits:1})+'%':'')+(ro&&aSum('România',s,p.q)!=null?' · România '+fmt(aSum('România',s,p.q)):'')); });
+  $('aK').innerHTML=k;
+  // grafic trimestrial
+  var vals=A.quarters.map(function(q){ return aSum(c,seg,[q])||0; });
+  var svg=$('aTr'), W=svg.clientWidth||600, Hh=190, pl=44, pr=6, pt=10, pb=26, max=Math.max.apply(null,vals)||1, step=niceStep(max), top=Math.ceil(max/step)*step, bw=(W-pl-pr)/vals.length, sel={}; p.q.forEach(function(q){sel[q]=1;});
+  var g=''; for(var t=0;t<=top;t+=step){ var y=pt+(Hh-pt-pb)*(1-t/top); g+='<line class="grid" x1="'+pl+'" x2="'+(W-pr)+'" y1="'+y+'" y2="'+y+'"/><text x="'+(pl-5)+'" y="'+(y+3.5)+'" text-anchor="end">'+fmt(t)+'</text>'; }
+  vals.forEach(function(v,i){ var x=pl+i*bw, bh=(Hh-pt-pb)*(v/top), y=Hh-pb-bh, q=A.quarters[i], w=Math.max(1,bw-4);
+    g+='<g class="col" data-i="'+i+'"><rect class="hit" x="'+x+'" y="'+pt+'" width="'+bw+'" height="'+(Hh-pt-pb)+'"/><path d="'+roundTop(x+2,y,w,bh,Math.min(4,w/2,bh))+'" style="fill:'+(sel[q]?'var(--series-1)':'#b9c8dc')+'"/></g>';
+    if(q.slice(-1)==='1') g+='<text x="'+(x+2)+'" y="'+(Hh-8)+'">'+q.slice(0,4)+'</text>'; });
+  svg.setAttribute('viewBox','0 0 '+W+' '+Hh); svg.innerHTML=g;
+  $('aTT').textContent='Evoluție trimestrială – '+c;
+  $('aTS').textContent=(seg==='all'?'Toate vehiculele comerciale noi':A.segLabel[seg])+', '+qLabel(A.quarters[0])+' – '+qLabel(A.quarters[A.quarters.length-1])+'. Perioada aleasă e evidențiată.';
+  Array.prototype.forEach.call(svg.querySelectorAll('g.col'),function(el){ var i=+el.getAttribute('data-i'); var sh=function(e){ var t=e.touches?e.touches[0]:e; tip(t.clientX,t.clientY,qLabel(A.quarters[i])+': <b>'+fmt(vals[i])+'</b>'); };
+    el.addEventListener('mousemove',sh); el.addEventListener('touchstart',sh,{passive:true}); el.addEventListener('mouseleave',hideTip); });
+  // clasament
+  var arr=A.list.map(function(x){ return [x,aSum(x,seg,p.q),hasPrev?aSum(x,seg,pq):null,aSum(x,seg,p.q,'ev')]; }).filter(function(a){return a[1];}).sort(function(a,b){return b[1]-a[1];});
+  var eu=aSum('Uniunea Europeană',seg,p.q);
+  var shown=aAll?arr:arr.filter(function(a,i){return i<15||a[0]===c||a[0]==='România';});
+  $('aR').innerHTML='<table class="pm"><thead><tr><th>#</th><th>Țara</th><th>Unități</th><th>Δ an</th><th>Cotă UE</th><th>Electrice</th></tr></thead><tbody>'+shown.map(function(a){ var i=arr.indexOf(a), hi=a[0]===c||a[0]==='România';
+    return '<tr class="'+(hi?'hi':'')+'"><td>'+(i+1)+'</td><td>'+esc(a[0])+'</td><td>'+fmt(a[1])+'</td><td>'+(a[2]?delta(pct(a[1],a[2])):'—')+'</td><td>'+(eu&&A.data[a[0]]&&['Islanda','Norvegia','Elveția','Regatul Unit'].indexOf(a[0])<0?(a[1]/eu*100).toLocaleString('ro-RO',{maximumFractionDigits:1})+'%':'—')+'</td><td>'+(a[3]!=null?(a[3]/a[1]*100).toLocaleString('ro-RO',{maximumFractionDigits:1})+'%':'—')+'</td></tr>'; }).join('')+'</tbody></table>';
+  $('aRS').textContent=(seg==='all'?'Toate vehiculele comerciale noi':A.segLabel[seg])+' · '+p.l+' · '+arr.length+' țări (UE, AELS, Regatul Unit)';
+  $('aMore').textContent=aAll?'Arată top 15':'Arată toate țările';
+}
 function renderSimple(){
   var p=H.per[+$('sPer').value], pq=prevQ(p.q), hasPrev=pq.every(function(q){return H.quarters.indexOf(q)>=0;});
   $('sCmpNote').textContent=hasPrev?'Comparație cu aceeași perioadă a anului anterior.':'Nu există date comparabile din anul anterior (istoricul începe cu 2023).';

@@ -87,4 +87,7 @@ Aplicația PWA „Foton by Inter Cargo” (repo `florinx1/fotonagenti`) este fol
 - `europa.html`: pagina „Piețe europene – analiză” (tile pe ecranul principal), câte o filă pe țară (`?t=es`). Fiecare țară e o analiză separată; comparația cu România apare doar la butonul „Compară cu România” (citește `data/dgpci.json`).
 - Spania: `data/eu_es.json`, generat de `.github/workflows/europa-lunar.yml` (zilnic) cu `europa/es/es_monthly.py` (descarcă microdatele DGT, format fix 714 caractere) și `europa/build_eu.py es`. Istoric în `europa/es/db/rec_YYYYMM.parquet`. Nu edita JSON-ul de mână.
 - La vehiculele finalizate de carosieri se ia marca șasiului (`MARCA_VEHICULO_BASE`). Finanțarea e indicativul de renting din DGT. Regiunea = provincia vehiculului.
-- Țări în pregătire (file „în curând”, lista `TARI`/`DISPON` în `europa.html`): Polonia, Cehia, Ungaria, Germania, Bulgaria, Serbia, UE pe țări.
+- Ungaria: `data/eu_hu.json` din KSH (STADAT 24.2.1.20, trimestrial, doar totaluri pe tip, fără mărci), `europa/hu/hu_update.py`.
+- Bulgaria și „Europa pe țări”: `data/eu_acea.json` din comunicatele trimestriale ACEA (PDF, cumulat de la începutul anului), `europa/acea/acea_update.py`; numele fișierelor ACEA sunt neuniforme (lista `KNOWN`). Portalul bulgar data.egov.bg și statistica sârbă blochează accesul automat (și din România): nu ocoli blocajul. Serbia nu e în ACEA.
+- Workflow `europa-hu.yml` (săptămânal): Ungaria + ACEA. Polonia (`europa/pl`, CEPiK API) și Cehia (`europa/cz`, extrasul RSV) rulează în `europa-lunar.yml`; istoricul Poloniei în `europa-pl-backfill.yml`.
+- Țări încă neactivate în `DISPON` (`europa.html`): Polonia (istoric în curs), Cehia (extrasul RSV pare să nu mai conțină înmatriculările din aprilie 2025 încoace – de verificat), Germania, Serbia.
