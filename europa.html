@@ -515,7 +515,7 @@ function initAcea(x,defC){
   renderAcea();
 }
 var aAll=false;
-function aSum(c,seg,qs,field){ var d=A.data[c]; if(!d||(seg!=='all'&&!d[seg])) return null; var v=0, ok=true; (seg==='all'?A.segs:[seg]).forEach(function(s){ qs.forEach(function(q){ var x=d[s]&&d[s][q]; if(!x){ if(s!=='medium') ok=false; } else v+=x[field||'tot']; }); }); return ok?v:null; }
+function aSum(c,seg,qs,field){ var d=A.data[c]; if(!d||(seg!=='all'&&!d[seg])) return null; var v=0, ok=true; (seg==='all'?A.segs:[seg]).forEach(function(s){ qs.forEach(function(q){ var x=d[s]&&d[s][q]; if(!x){ if(s!=='medium'||seg!=='all') ok=false; } else v+=x[field||'tot']; }); }); return ok?v:null; }
 function renderAcea(){
   var c=$('aC').value, p=A.per[+$('aP').value], seg=$('aS').value, pq=prevQ(p.q), hasPrev=pq.every(function(q){return A.quarters.indexOf(q)>=0;});
   $('aNote').textContent=hasPrev?'Comparație cu aceeași perioadă a anului anterior.':'Nu există date comparabile din anul anterior în bază.';
