@@ -1,0 +1,18 @@
+name: Test surse europene (fără publicare)
+on:
+  push:
+    paths: ['.github/workflows/europa-test.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Probe
+        run: |
+          set +e
+          {
+          curl -sS --compressed -m 30 https://dataovozidlech.cz/ -o /tmp/i.html; echo "CZ html: $(tr -d '\n' < /tmp/i.html | cut -c1-900)"
+          for f in $(grep -oE '(src|href)="[^"]+\.js"' /tmp/i.html | sed -E 's/^(src|href)="//;s/"$//'); do u=$f; case $f in http*) ;; /*) u=https://dataovozidlech.cz$f;; *) u=https://dataovozidlech.cz/$f;; esac; curl -sS --compressed -m 60 "$u" -o /tmp/j.js; echo "CZ $f $(wc -c </tmp/j.js)B: $(grep -oE '"[^"]*(api|download|Download|opendata|export|csv|Csv)[^"]{0,80}"' /tmp/j.js | sort -u | head -60 | tr '\n' ' ' | cut -c1-2500)"; done
+          } > out.txt
+          while IFS= read -r l; do echo "::notice::$l"; done < out.txt
