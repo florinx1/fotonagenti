@@ -1,0 +1,46 @@
+name: Piețe europene – actualizare lunară
+on:
+  push:
+    branches: [main]
+    paths: ['europa/**.py', '.github/workflows/europa-lunar.yml']
+  schedule:
+    - cron: '43 5 * * *'   # zilnic; dacă nu e lună nouă publicată, nu schimbă nimic
+  workflow_dispatch:
+    inputs:
+      force:
+        description: 'Reprocesează toate lunile (1 = da)'
+        type: string
+        default: '0'
+permissions:
+  contents: write
+concurrency:
+  group: europa
+  cancel-in-progress: false
+jobs:
+  spania:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Instalare
+        run: pip install -q pandas pyarrow
+      - name: Spania (DGT)
+        env:
+          ES_FORCE: ${{ inputs.force }}
+        run: |
+          python europa/es/es_monthly.py
+          python europa/build_eu.py es | sed 's/^/::notice::/'
+      - name: Publicare în aplicație
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/eu_*.json europa/*/db
+          if git diff --cached --quiet; then echo "Nimic nou de publicat."; exit 0; fi
+          git commit -m "Piețe europene: date actualizate automat"
+          git pull --rebase -q origin main
+          git push

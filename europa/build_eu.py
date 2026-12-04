@@ -1,0 +1,56 @@
+"""Construiește data/eu_<tara>.json pentru europa.html din europa/<tara>/db/rec_*.parquet.
+Usage: python europa/build_eu.py es
+"""
+import sys, os, glob, json, datetime, re
+import pandas as pd
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'dgpci'))
+from brands import norm_brand, CHINESE
+
+CC = sys.argv[1]
+META = {'es': dict(tara='Spania', sursa='DGT – Dirección General de Tráfico, microdatos de matriculaciones (lunar)',
+                   url='https://www.dgt.es/menusecundario/dgt-en-cifras/', regiune='Provincie',
+                   fin='Renting', nota='Vehicule noi + vehicule înscrise ca uzate cu prima înmatriculare în același an. '
+                   'La vehiculele finalizate de carosieri se ia marca șasiului (marca de bază).')}[CC]
+base = os.path.join(os.path.dirname(__file__), CC)
+d = pd.concat([pd.read_parquet(p) for p in sorted(glob.glob(f'{base}/db/rec_*.parquet'))], ignore_index=True)
+d['brand_n'] = [norm_brand(b, m, c) for b, m, c in zip(d.brand, d.model, d.cat)]
+d['model_k'] = d.model.fillna('').str[:30].replace('', 'Nespecificat')
+
+SEG = ['N1 (<=3.5t)', 'N2 (3.5-12t)', 'N3 Rigide (>12t)', 'N3 Autotractoare', 'Microbuze (M2)', 'Autobuze/autocare (M3)',
+       'Semiremorci (O)', 'Remorci grele (O3/O4)', 'Remorci usoare (O1/O2)']
+SEGL = {'N1 (<=3.5t)': 'N1 · LCV ≤3,5 t', 'N2 (3.5-12t)': 'N2 · camioane 3,5–12 t', 'N3 Rigide (>12t)': 'N3 · camioane rigide >12 t',
+        'N3 Autotractoare': 'N3 · autotractoare', 'Microbuze (M2)': 'M2 · microbuze', 'Autobuze/autocare (M3)': 'M3 · autobuze/autocare',
+        'Semiremorci (O)': 'Semiremorci', 'Remorci grele (O3/O4)': 'Remorci grele O3/O4', 'Remorci usoare (O1/O2)': 'Remorci ușoare O1/O2'}
+d = d[d.segment.isin(SEG)]
+FUELS = ['Diesel', 'Electric', 'Hibrid', 'Benzina', 'Gaz (GPL/GNC/GNL)', 'Hidrogen', 'Altul', 'Fara motor/N.A.']
+d.loc[~d.fuel_group.isin(FUELS), 'fuel_group'] = 'Altul'
+# modelele rare (sub 3 bucăți în toată perioada, per marcă) se strâng în „Altele”
+mc = d.groupby(['brand_n', 'model_k'])['count'].transform('sum')
+d.loc[mc < 3, 'model_k'] = 'Altele'
+
+months = sorted(d.ym.unique())
+ix = lambda l: {v: i for i, v in enumerate(l)}
+brands = sorted(d.brand_n.unique()); models = sorted(d.model_k.unique()); counties = sorted(d.county.unique())
+supras = sorted(d.supra.unique()); cats = sorted(d.cat.unique()); fins = sorted(d.fin.unique()); owners = sorted(d.owner.unique())
+I = dict(ym=ix(months), s=ix(SEG), b=ix(brands), m=ix(models), c=ix(counties), f=ix(FUELS), u=ix(supras), e=ix(cats),
+         fi=ix(fins), ow=ix(owners))
+g = d.groupby(['ym', 'segment', 'brand_n', 'model_k', 'fuel_group', 'kind', 'cat', 'supra', 'fin', 'owner'])['count'].sum().reset_index()
+cube = [[I['ym'][r.ym], I['s'][r.segment], I['b'][r.brand_n], I['m'][r.model_k], I['f'][r.fuel_group], int(r.kind),
+         I['e'][r.cat], I['u'][r.supra], I['fi'][r.fin], I['ow'][r.owner], int(r.count)] for r in g.itertuples()]
+gc = d.groupby(['ym', 'segment', 'county', 'brand_n', 'kind'])['count'].sum().reset_index()
+cty = [[I['ym'][r.ym], I['s'][r.segment], I['c'][r.county], I['b'][r.brand_n], int(r.kind), int(r.count)] for r in gc.itertuples()]
+fot = d[d.brand_n.isin(['FOTON', 'FOTON CAVAN'])]
+fot = fot.groupby(['ym', 'brand', 'bodybuilder', 'model', 'tipo_itv', 'cat', 'fuel_group', 'county', 'kind', 'fin', 'owner'])['count'].sum().reset_index()
+foton = [dict(ym=r.ym, marca=r.brand, carosier=r.bodybuilder, model=r.model, tip=r.tipo_itv, cat=r.cat, comb=r.fuel_group,
+              regiune=r.county, nou=int(r.kind) == 0, fin=r.fin, detinator=r.owner, n=int(r.count)) for r in fot.itertuples()]
+out = dict(meta=dict(META, cod=CC, generat=datetime.datetime.utcnow().strftime('%Y-%m-%d %H:%M UTC'),
+                     cols='ym,s,b,m,f,k,e,u,fi,ow,n'),
+           months=months, seg=SEG, segLabel=SEGL, brands=brands, models=models, counties=counties, fuels=FUELS,
+           supras=supras, eucats=cats, fins=fins, owners=owners, chinese=sorted(set(brands) & CHINESE),
+           cube=cube, cty=cty, foton=foton)
+os.makedirs('data', exist_ok=True)
+with open(f'data/eu_{CC}.json', 'w', encoding='utf-8') as f:
+    json.dump(out, f, ensure_ascii=False, separators=(',', ':'))
+tot = d[d.kind == 0].groupby('ym')['count'].sum()
+print(f'eu_{CC}.json', len(cube), 'rânduri cub,', os.path.getsize(f"data/eu_{CC}.json") // 1024, 'KB; noi pe lună (ultimele 3):',
+      dict(tot.tail(3)), '; FOTON total:', int(fot['count'].sum()))
