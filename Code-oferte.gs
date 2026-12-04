@@ -491,11 +491,11 @@ function proformaPdf_(me, numar, b64, name, modificat) {
   if (prima) {
     const P = JSON.parse(p.payload || '{}'); const deAp = p.stare === 'De aprobat';
     const html = (deAp ? '<p style="background:#fff3d6;padding:8px 10px;border-radius:6px"><b>Proforma așteaptă aprobarea ta.</b> Vânzătorul o poate trimite clientului doar după ce un administrator o aprobă: aplicație → Arhivă → oferta → Etape → „Aprobă proforma” sau „Respinge proforma”.</p>' : '') +
-      '<p><b>' + esc_(me.nume) + '</b> a ' + (modificat ? 'modificat' : 'emis') + ' proforma <b>' + esc_(numar) + '</b>' + (p.tip === 'leasing' ? ' pentru leasing (finanțator ' + esc_(p.cumparator) + ', utilizator ' + esc_(p.utilizator) + ')' : '') + '.</p>' +
-      '<p>' + (p.tip === 'rezervare' ? 'Proformă de rezervare: <b>' + bani_(p.totalCuTVA, P.moneda) + '</b> cu TVA' : 'Total ' + bani_(p.totalCuTVA, P.moneda) + ' cu TVA' + (P.avans ? ' · avans ' + P.avansPct + '% = <b>' + bani_(P.avans, P.moneda) + '</b>' : '')) + '. PDF-ul este atașat.</p>' + rez_(r);
-    const opt = { htmlBody: '<div style="font-family:Arial,sans-serif;font-size:14px;color:#222">' + html + '</div>', attachments: [blob], name: SENDER };
+      '<p><b>' + esc_(me.nume) + '</b> a ' + (modificat ? 'modificat' : 'emis') + ' proforma <b>' + esc_(numar) + '</b> către <b>' + esc_(p.tip === 'leasing' ? p.cumparator : r.client) + '</b>' + (p.tip === 'leasing' ? ' pentru leasing (finanțator ' + esc_(p.cumparator) + ', utilizator ' + esc_(p.utilizator) + ')' : '') + '.</p>' +
+      '<p>' + (p.tip === 'rezervare' ? 'Proformă de rezervare: <b>' + bani_(p.totalCuTVA, P.moneda) + '</b> cu TVA' : 'Total ' + bani_(p.totalCuTVA, P.moneda) + ' cu TVA' + (P.avans ? ' · avans ' + P.avansPct + '% = <b>' + bani_(P.avans, P.moneda) + '</b>' : '')) + '.</p>' + rez_(r) + '<p><a href="' + p.pdfLink + '">Vezi PDF-ul proformei în Drive</a></p>';
+    const opt = { htmlBody: '<div style="font-family:Arial,sans-serif;font-size:14px;color:#222">' + html + '</div>', name: SENDER }; // fără PDF atașat
     if (r.emailVanzator) opt.replyTo = r.emailVanzator;
-    try { MailApp.sendEmail(OFERTA_NOUA_CATRE, (deAp ? 'De aprobat: proformă ' : modificat ? 'Proformă modificată ' : 'Proformă emisă ') + numar + ' – ' + r.vanzator + ' – ' + r.client, 'Proformă ' + numar + ' – PDF atașat.', opt); } catch (e) { Logger.log(e); }
+    try { MailApp.sendEmail(OFERTA_NOUA_CATRE, (deAp ? 'De aprobat: proformă ' : modificat ? 'Proformă modificată ' : 'Proformă emisă ') + numar + ' – ' + r.vanzator + ' – ' + r.client, html.replace(/<[^>]+>/g, ' '), opt); } catch (e) { Logger.log(e); }
   }
   return { pdfLink: p.pdfLink, emailTrimis: prima };
 }
@@ -606,14 +606,14 @@ function aprobare_(me, nr, decizie, motiv) {
 }
 function trimiteCerereAprobare_(r, blob) {
   const pf = Number(r.pretFinal) || 0, min = Number(r.pretMinim) || 0;
-  const html = '<p><b>' + esc_(r.vanzator) + '</b> cere aprobarea unui preț sub minimul de agent.</p>' +
+  const html = '<p><b>' + esc_(r.vanzator) + '</b> a emis oferta <b>' + esc_(r.nr) + '</b> către <b>' + esc_(r.client) + '</b> (' + eur_(r.totalCuTVA) + ' cu TVA) și cere aprobarea unui preț sub minimul de agent.</p>' +
     '<table style="border-collapse:collapse"><tr><td style="padding:3px 12px 3px 0;color:#666">Preț vehicul ofertat</td><td><b>' + eur_(pf) + '</b> fără TVA</td></tr>' +
     '<tr><td style="padding:3px 12px 3px 0;color:#666">Preț minim agent</td><td>' + eur_(min) + '</td></tr>' +
     '<tr><td style="padding:3px 12px 3px 0;color:#666">Sub minim cu</td><td><b>' + eur_(min - pf) + '</b></td></tr></table><br>' + rez_(r) +
+    (r.pdfLink ? '<p><a href="' + r.pdfLink + '">Vezi PDF-ul ofertei în Drive</a></p>' : '') +
     '<p>Aprobă sau respinge din aplicație: Arhivă → oferta → Etape.</p>';
   const opt = { htmlBody: '<div style="font-family:Arial,sans-serif;font-size:14px;color:#222">' + html + '<p><a href="' + APP_URL + '" style="background:#3A4759;color:#fff;padding:9px 14px;border-radius:6px;text-decoration:none">Deschide aplicația</a></p></div>', name: SENDER };
-  if (blob) opt.attachments = [blob];
-  if (r.emailVanzator) opt.replyTo = r.emailVanzator;
+  if (r.emailVanzator) opt.replyTo = r.emailVanzator; // fără PDF atașat
   try { MailApp.sendEmail(OFERTA_NOUA_CATRE, 'Cerere aprobare preț – ' + r.vanzator + ' – ' + r.client, 'Cerere aprobare preț ' + r.nr, opt); } catch (e) { Logger.log(e); }
 }
 function sterge_(me, nrs) {
@@ -731,19 +731,16 @@ function notify_(t, r, by, det) {
     else mail_(adm, 'Ofertă ' + L.toLowerCase() + ' – ' + r.vanzator + ' – ' + cl, '<p>Motiv: ' + esc_(det) + '</p>' + rez_(r));
   }
 }
-function trimiteOfertaNoua_(r, blob, catre) {
-  const subiect = 'Ofertă nouă – ' + (r.vanzator || 'vânzător') + ' – ' + (r.client || 'client');
+function trimiteOfertaNoua_(r, blob, catre) { // fără PDF atașat: doar rezumat (PDF-ul rămâne în Drive și în aplicație)
+  const subiect = 'Ofertă nouă – ' + (r.vanzator || 'vânzător') + ' – ' + (r.client || 'client') + (r.totalCuTVA ? ' – ' + eur_(r.totalCuTVA) : '');
   const rand = (k, v) => v ? '<tr><td style="padding:3px 12px 3px 0;color:#666">' + k + '</td><td style="padding:3px 0"><b>' + esc_(v) + '</b></td></tr>' : '';
-  const html = '<div style="font-family:Arial,sans-serif;font-size:14px;color:#222">' +
-    '<p>A fost emisă o ofertă nouă în aplicația Foton by Inter Cargo.</p><table style="border-collapse:collapse">' +
-    rand('Nr. ofertă', r.nr) + rand('Vânzător', r.vanzator) + rand('Client', r.client) + rand('CUI', r.cui) +
-    rand('Telefon client', r.telefon) + rand('Model', r.model) + rand('Culoare', r.culoare) +
-    rand('Total fără TVA', eur_(r.totalFaraTVA)) + rand('Total cu TVA', eur_(r.totalCuTVA)) +
-    rand('Termen livrare', r.termen) + rand('Valabilă până la', fdt_(r.valabilaPana)) +
-    '</table><p>Oferta este atașată în PDF' + (r.pdfLink ? ' și salvată în <a href="' + r.pdfLink + '">Drive</a>' : '') + '.</p></div>';
-  const opt = { htmlBody: html, attachments: [blob], name: SENDER };
+  const html = '<p><b>' + esc_(r.vanzator || 'Un vânzător') + '</b> a emis oferta <b>' + esc_(r.nr) + '</b> către <b>' + esc_(r.client || '–') + '</b>' +
+    (r.model ? ' pentru ' + esc_(r.model) : '') + ', în valoare de <b>' + eur_(r.totalCuTVA) + '</b> cu TVA' + (r.totalFaraTVA ? ' (' + eur_(r.totalFaraTVA) + ' fără TVA)' : '') + '.</p>' +
+    '<table style="border-collapse:collapse">' + rand('Culoare', r.culoare) + rand('Termen livrare', r.termen) + rand('Valabilă până la', fdt_(r.valabilaPana)) + '</table>' +
+    (r.pdfLink ? '<p><a href="' + r.pdfLink + '">Vezi PDF-ul ofertei în Drive</a></p>' : '');
+  const opt = { htmlBody: '<div style="font-family:Arial,sans-serif;font-size:14px;color:#222">' + html + '</div>', name: SENDER };
   if (r.emailVanzator) opt.replyTo = r.emailVanzator;
-  MailApp.sendEmail(catre || OFERTA_NOUA_CATRE, subiect, 'Ofertă nouă ' + r.nr + ' – PDF atașat.', opt);
+  MailApp.sendEmail(catre || OFERTA_NOUA_CATRE, subiect, html.replace(/<[^>]+>/g, ' '), opt);
 }
 /** Test manual: e-mail „Ofertă nouă” de probă doar către primul administrator. */
 function testEmailOferta() {
