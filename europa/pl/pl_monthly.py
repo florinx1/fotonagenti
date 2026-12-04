@@ -26,7 +26,10 @@ def get(url, tries=8):
                            capture_output=True, text=True)
         body, _, code = r.stdout.rpartition('\n')
         if code == '200':
-            return json.loads(body)
+            try:
+                return json.loads(body)
+            except ValueError:
+                print(f'răspuns invalid (încercarea {i + 1}): {body[:200]!r}', file=sys.stderr)
         if code == '404' and 'nie' in body.lower() and 'danych' in body.lower() and '"errors"' in body:
             # fără rezultate pentru combinație (CEPiK răspunde 404 când lista e goală)
             if 'wymaganych' not in body:
@@ -172,5 +175,5 @@ if __name__ == '__main__':
             g.to_parquet(out, index=False)
             done.append(f'{ym}:{int(g[g.kind == 0]["count"].sum())}')
         except Exception as e:
-            fail.append(f'{ym}({e.__class__.__name__})')
+            fail.append(f'{ym}({e.__class__.__name__}: {str(e)[:120]})')
     print('::notice::Polonia luni: ' + (' '.join(done) or 'niciuna') + ' | eșuate: ' + (' '.join(fail) or '-'))
