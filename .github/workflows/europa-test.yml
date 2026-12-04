@@ -12,8 +12,7 @@ jobs:
         run: |
           set +e
           {
-          curl -sS -m 60 "https://data.stat.gov.rs/Home/Result/150201?languageCode=sr-Latn" -o /tmp/r.html; echo "RS html: $(wc -c </tmp/r.html) $(grep -oE 'href="[^"]*(xls|csv|json|api|Export|export|odata)[^"]*"' /tmp/r.html | sort -u | head -20 | tr '\n' ' ')"
-          curl -sS -m 60 "https://data.stat.gov.rs/api/opendata/json/150201" -o /tmp/r.json -w "%{http_code}"; echo " RS api: $(head -c 800 /tmp/r.json | tr -d '\n')"
-          echo "RS links: $(grep -oE '(href|src|url)[=:] ?["\x27][^"\x27]{5,120}["\x27]' /tmp/r.html | grep -iE 'api|export|odata|json|csv|xls|Result|Indicator' | sort -u | head -25 | tr '\n' ' ')"
+          for u in https://publikacije.stat.gov.rs/G2026/HtmlE/G20261079.html https://www.stat.gov.rs/sr-Latn/oblasti/saobracaj-i-telekomunikacije/registrovana-vozila https://data.egov.bg/ https://www.mvr.bg/ ; do echo "T $u => $(curl -sS -L -m 40 -o /tmp/x -w '%{http_code} %{size_download}' $u 2>&1)"; done
+          curl -sS -L -m 40 https://www.stat.gov.rs/sr-Latn/oblasti/saobracaj-i-telekomunikacije/registrovana-vozila -o /tmp/x; echo "RS links: $(grep -oE 'href="[^"]+"' /tmp/x | grep -iE 'xls|csv|data.stat|Result|indikator|Indicator|pdf' | sort -u | head -25 | tr '\n' ' ')"
           } > out.txt
           while IFS= read -r l; do echo "::notice::$l"; done < out.txt
