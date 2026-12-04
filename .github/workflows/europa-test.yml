@@ -1,0 +1,20 @@
+name: Test surse europene (fără publicare)
+on:
+  push:
+    paths: ['.github/workflows/europa-test.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Probe
+        run: |
+          set +e
+          {
+          echo "pdf: $(curl -sS -L -m 60 -o /tmp/a.pdf -w '%{http_code} %{size_download} %{content_type}' https://www.acea.auto/files/Press_release_commercial_vehicle_registrations_H1_2026.pdf)"
+          for p in 1 2 3; do curl -sS -L -m 60 "https://www.acea.auto/nav/?content=press-releases&tag=commercial-vehicles&page=$p" -o /tmp/l$p.html -w "list$p %{http_code} %{size_download}\n"; done
+          curl -sS -L -m 60 "https://www.acea.auto/cv-registrations/" -o /tmp/c.html -w "cvreg %{http_code} %{size_download}\n"
+          echo "links: $(cat /tmp/c.html /tmp/l*.html | grep -oE 'https://www.acea.auto/cv-registrations/[a-z0-9-]+/' | sort -u | tr '\n' ' ' | cut -c1-3000)"
+          } > out.txt 2>&1
+          while IFS= read -r l; do echo "::notice::$l"; done < out.txt
