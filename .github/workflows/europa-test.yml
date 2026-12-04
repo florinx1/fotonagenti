@@ -12,7 +12,11 @@ jobs:
         run: |
           set +e
           {
-          curl -sS --compressed -m 30 https://dataovozidlech.cz/ -o /tmp/i.html; echo "CZ html: $(tr -d '\n' < /tmp/i.html | cut -c1-900)"
-          for f in /scripts.min.js; do u=$f; case $f in http*) ;; /*) u=https://dataovozidlech.cz$f;; *) u=https://dataovozidlech.cz/$f;; esac; curl -sS --compressed -m 60 "$u" -o /tmp/j.js; echo "CZ $f $(wc -c </tmp/j.js)B: $(grep -oE '"[^"]*(api|download|Download|opendata|export|csv|Csv)[^"]{0,80}"' /tmp/j.js | sort -u | head -120 | tr '\n' ' ' | cut -c1-6000)"; done
+          U=https://download.dataovozidlech.cz/vypiszregistru/vypisvozidel
+          echo "CZ head: $(curl -sS -I -m 60 $U | tr -d '\r' | tr '\n' '|')"
+          curl -sS --compressed -m 120 $U 2>/dev/null | head -c 60000 > /tmp/h.csv
+          echo "CZ hdr: $(head -1 /tmp/h.csv | cut -c1-3000)"
+          echo "CZ r2: $(sed -n 2p /tmp/h.csv | cut -c1-2000)"
+          echo "CZ r3: $(sed -n 3p /tmp/h.csv | cut -c1-2000)"
           } > out.txt
           while IFS= read -r l; do echo "::notice::$l"; done < out.txt
