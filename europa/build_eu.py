@@ -19,7 +19,7 @@ META = {
                regiuneNota='Voievodatul în care a fost înmatriculat vehiculul',
                fin=None, finNota='',
                nota='Vehicule înmatriculate prima dată în Polonia: noi + importate uzate cu prima înmatriculare (în străinătate) '
-                    'în același an. Segmentul se stabilește după tipul de vehicul CEPiK și masa maximă autorizată '
+                    'în același an, fără remorcile ușoare (O1/O2). Segmentul se stabilește după tipul de vehicul CEPiK și masa maximă autorizată '
                     '(N1 ≤3,5 t, N2 ≤12 t, autobuze ≤5 t = M2). CEPiK nu publică varianta de teren (G) și nici datele de leasing.'),
     'cz': dict(tara='Cehia', sursa='Registr silničních vozidel – Ministerstvo dopravy ČR (date deschise, extras lunar)',
                url='https://dataovozidlech.cz', regiune=None, regiuneNota='',

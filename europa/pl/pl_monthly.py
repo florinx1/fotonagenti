@@ -14,7 +14,7 @@ WOJ = {'02': 'Dolnośląskie', '04': 'Kujawsko-pomorskie', '06': 'Lubelskie', '0
        '22': 'Pomorskie', '24': 'Śląskie', '26': 'Świętokrzyskie', '28': 'Warmińsko-mazurskie', '30': 'Wielkopolskie',
        '32': 'Zachodniopomorskie'}
 KINDS = ['SAMOCHÓD CIĘŻAROWY', 'CIĄGNIK SAMOCHODOWY', 'AUTOBUS', 'SAMOCHÓD SPECJALNY', 'NACZEPA CIĘŻAROWA',
-         'PRZYCZEPA CIĘŻAROWA', 'PRZYCZEPA LEKKA', 'PRZYCZEPA SPECJALNA']
+         'PRZYCZEPA CIĘŻAROWA', 'PRZYCZEPA SPECJALNA']   # fără remorci ușoare (PRZYCZEPA LEKKA): volum mare, relevanță mică
 FIELDS = ['marka', 'model', 'typ', 'rodzaj-pojazdu', 'podrodzaj-pojazdu', 'przeznaczenie-pojazdu', 'pochodzenie-pojazdu',
           'data-pierwszej-rejestracji-w-kraju', 'data-rejestracji-za-granica', 'rodzaj-paliwa',
           'rodzaj-pierwszego-paliwa-alternatywnego', 'dopuszczalna-masa-calkowita', 'max-masa-calkowita']
@@ -34,7 +34,7 @@ def get(url, tries=8):
             # fără rezultate pentru combinație (CEPiK răspunde 404 când lista e goală)
             if 'wymaganych' not in body:
                 return {'data': [], 'links': {}}
-        time.sleep(15 * (i + 1))
+        time.sleep(30 * (i + 1))
     raise RuntimeError(f'CEPiK nu răspunde: {url} ({code})')
 
 
