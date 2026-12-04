@@ -14,12 +14,11 @@ jobs:
           p(){ r=$(curl -sS -L -m 60 -o /tmp/b -w "%{http_code} %{size_download} %{content_type}" "$1" 2>&1); echo "$1 => $r | $(head -c 300 /tmp/b | tr -d '\n\r' | tr -s ' ')"; }
           {
           C="--ciphers DEFAULT@SECLEVEL=1"
-          B="https://api.cepik.gov.pl/pojazdy?wojewodztwo=14&data-od=20261001&data-do=20261031&typ-daty=1&tylko-zarejestrowane=true"
-          for q in "&limit=500" "&limit=100" "&limit=100&filter%5Brodzaj-pojazdu%5D=SAMOCH%C3%93D%20CI%C4%98%C5%BBAROWY" "&limit=100&page=3"; do
-            curl -sS $C -m 120 -o /tmp/b -w "%{http_code}" "$B$q" > /tmp/c; echo "PL q=[$q] $(cat /tmp/c) $(head -c 200 /tmp/b | tr -d '\n') ... $(python3 -c "import json;d=json.load(open('/tmp/b'));print(d.get('meta'),d.get('links'))" 2>&1 | tail -c 600 | tr '\n' ' ')"
-            sleep 2
+          B="https://api.cepik.gov.pl/pojazdy?wojewodztwo=14&data-od=20261001&data-do=20261031&typ-daty=1&tylko-zarejestrowane=true&limit=500"
+          for q in "&filter%5Brodzaj-pojazdu%5D=SAMOCH%C3%93D%20CI%C4%98%C5%BBAROWY" "&filter%5Bpochodzenie-pojazdu%5D=NOWY%20ZAKUPIONY%20W%20KRAJU" "&filter%5Bpochodzenie-pojazdu%5D=NOWY%20ZAKUPIONY%20W%20KRAJU&filter%5Brodzaj-pojazdu%5D=CI%C4%84GNIK%20SAMOCHODOWY"; do
+            sleep 15; t=$(date +%s)
+            curl -sS $C -m 180 -o /tmp/b -w "%{http_code}" "$B$q" > /tmp/c; echo "PL q=[$q] $(cat /tmp/c) $(( $(date +%s)-t ))s $(python3 -c "import json,collections;d=json.load(open('/tmp/b'));print(d['links'].get('last','')[-90:], len(d['data']), collections.Counter(x['attributes']['rodzaj-pojazdu'] for x in d['data']).most_common(4), collections.Counter(x['attributes']['pochodzenie-pojazdu'] for x in d['data']).most_common(3))" 2>&1 | tail -c 500 | tr '\n' ' ')"
           done
-          curl -sS $C -m 60 "https://api.cepik.gov.pl/slowniki/pochodzenie-pojazdu" -o /tmp/s; echo "PL pochodzenie: $(head -c 1500 /tmp/s | tr -d '\n' | tr -s ' ')"
-          curl -sS -m 30 https://www.dataovozidlech.cz/ -o /tmp/i.html; echo "CZ html: $(grep -oE '<script[^>]*>' /tmp/i.html | tr '\n' ' ')"
+          echo "CZ html: $(curl -sS --compressed -m 30 https://www.dataovozidlech.cz/ | tr -d '\n' | cut -c1-920)"
           } > out.txt
           while IFS= read -r l; do echo "::notice::$l"; done < out.txt
