@@ -1,0 +1,23 @@
+name: Test surse europene (fără publicare)
+on:
+  push:
+    paths: ['.github/workflows/europa-test.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Probe
+        run: |
+          set +e
+          p(){ r=$(curl -sS -L -m 60 -o /tmp/b -w "%{http_code} %{size_download} %{content_type}" "$1" 2>&1); echo "$1 => $r | $(head -c 300 /tmp/b | tr -d '\n\r' | tr -s ' ')"; }
+          {
+          p "https://api.cepik.gov.pl/pojazdy?wojewodztwo=14&data-od=20261001&data-do=20261031&typ-daty=1&tylko-zarejestrowane=true&limit=1"
+          p "https://api.cepik.gov.pl/statystyki/pojazdy/14?data-od=20261001&data-do=20261031"
+          p "https://dane.gov.pl/api/1.4/search?q=cepik%20pojazdy&per_page=5"
+          p "https://www.dataovozidlech.cz/"
+          p "https://download.dataovozidlech.cz/"
+          p "https://portal.sda-cia.cz/stat.php"
+          } > out.txt
+          while IFS= read -r l; do echo "::notice::$l"; done < out.txt
