@@ -12,9 +12,12 @@ jobs:
         run: |
           set +e
           {
-          echo "pdf: $(curl -sS -L -m 60 -o /tmp/a.pdf -w '%{http_code} %{size_download} %{content_type}' https://www.acea.auto/files/Press_release_commercial_vehicle_registrations_H1_2026.pdf)"
-          for p in 1 2 3; do curl -sS -L -m 60 "https://www.acea.auto/nav/?content=press-releases&tag=commercial-vehicles&page=$p" -o /tmp/l$p.html -w "list$p %{http_code} %{size_download}\n"; done
-          curl -sS -L -m 60 "https://www.acea.auto/cv-registrations/" -o /tmp/c.html -w "cvreg %{http_code} %{size_download}\n"
-          echo "links: $(cat /tmp/c.html /tmp/l*.html | grep -oE 'https://www.acea.auto/cv-registrations/[a-z0-9-]+/' | sort -u | tr '\n' ' ' | cut -c1-3000)"
+          sudo apt-get install -y -qq poppler-utils >/dev/null 2>&1
+          curl -sS -L -m 60 -o /tmp/a.pdf https://www.acea.auto/files/Press_release_commercial_vehicle_registrations_H1_2026.pdf
+          pdftotext -layout -f 3 -l 3 /tmp/a.pdf /tmp/p3.txt; pdftotext -layout -f 5 -l 5 /tmp/a.pdf /tmp/p5.txt
+          echo "P3: $(head -c 3000 /tmp/p3.txt | sed 's/  */ /g' | tr '\n' '|')"
+          echo "P5: $(head -c 2500 /tmp/p5.txt | sed 's/  */ /g' | tr '\n' '|')"
+          for n in "Q1-2024" "H1-2024" "Q1-Q3_2024" "2024" "Q4_2024" "FY_2024" "Q1_2025" "Q1-2025" "H1_2025" "Q1-Q3_2025" "Q4_2025" "Q4 2025" "2025" "Q1 2026" "Q1_2026" "Q1-Q3_2026" "Q1-Q3 2026" "Q1_2023" "H1_2023" "Q1-Q3_2023" "Q4_2023" "2023"; do u="https://www.acea.auto/files/Press_release_commercial_vehicle_registrations_${n// /%20}.pdf"; echo "N $n $(curl -sS -L -m 40 -o /dev/null -w '%{http_code} %{content_type}' "$u")"; done
           } > out.txt 2>&1
-          while IFS= read -r l; do echo "::notice::$l"; done < out.txt
+          grep -v ' 404' out.txt | grep -v 'text/html' > o2.txt
+          while IFS= read -r l; do echo "::notice::$l"; done < o2.txt
