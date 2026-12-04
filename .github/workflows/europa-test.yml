@@ -13,11 +13,11 @@ jobs:
           set +e
           p(){ r=$(curl -sS -L -m 60 -o /tmp/b -w "%{http_code} %{size_download} %{content_type}" "$1" 2>&1); echo "$1 => $r | $(head -c 300 /tmp/b | tr -d '\n\r' | tr -s ' ')"; }
           {
-          p "https://api.cepik.gov.pl/pojazdy?wojewodztwo=14&data-od=20261001&data-do=20261031&typ-daty=1&tylko-zarejestrowane=true&limit=1"
-          p "https://api.cepik.gov.pl/statystyki/pojazdy/14?data-od=20261001&data-do=20261031"
-          p "https://dane.gov.pl/api/1.4/search?q=cepik%20pojazdy&per_page=5"
-          p "https://www.dataovozidlech.cz/"
-          p "https://download.dataovozidlech.cz/"
-          p "https://portal.sda-cia.cz/stat.php"
+          C="--ciphers DEFAULT@SECLEVEL=1"
+          r=$(curl -sS $C -m 90 -o /tmp/b -w "%{http_code} %{size_download}" "https://api.cepik.gov.pl/pojazdy?wojewodztwo=14&data-od=20261001&data-do=20261031&typ-daty=1&tylko-zarejestrowane=true&pokaz-wszystkie-pola=true&limit=2" 2>&1); echo "PL pojazdy $r | $(head -c 1500 /tmp/b | tr -d '\n\r' | tr -s ' ')"
+          r=$(curl -sS $C -m 90 -o /tmp/b -w "%{http_code} %{size_download}" "https://api.cepik.gov.pl/slowniki/rodzaj-pojazdu" 2>&1); echo "PL slownik $r | $(head -c 700 /tmp/b | tr -d '\n\r' | tr -s ' ')"
+          curl -sS -m 30 https://www.dataovozidlech.cz/ -o /tmp/i.html; JS=$(grep -o 'src="[^"]*\.js"' /tmp/i.html | head -3 | tr '\n' ' '); echo "CZ js: $JS"
+          for f in $(grep -o 'src="[^"]*\.js"' /tmp/i.html | sed 's/src="//;s/"$//'); do u=$f; case $f in http*) ;; /*) u=https://www.dataovozidlech.cz$f;; *) u=https://www.dataovozidlech.cz/$f;; esac; curl -sS -m 30 "$u" -o /tmp/j.js; echo "CZ urls in $f: $(grep -oE '(https?:)?//[a-zA-Z0-9./_-]+|"/api[^"]*"|download[a-zA-Z0-9/_.-]*' /tmp/j.js | sort -u | head -40 | tr '\n' ' ')"; done
+          curl -sS -m 30 https://portal.sda-cia.cz/stat.php -o /tmp/s.html; echo "SDA links: $(grep -oE 'href="[^"]+"' /tmp/s.html | sort -u | head -40 | tr '\n' ' ')"
           } > out.txt
           while IFS= read -r l; do echo "::notice::$l"; done < out.txt
