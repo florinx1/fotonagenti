@@ -125,7 +125,7 @@ def agg(df, ym):
     d.loc[semi & sub.eq(''), 'supra'] = 'Semiremorcă'
     d['fuel_group'] = [fuel(a, b) for a, b in zip(d['rodzaj-paliwa'], d['rodzaj-pierwszego-paliwa-alternatywnego'])]
     d.loc[seg.str.contains('emorc'), 'fuel_group'] = 'Fara motor/N.A.'
-    d['brand'] = d['marka'].fillna('').str.upper().str.strip().replace('', 'NESPECIFICAT')
+    d['brand'] = d['marka'].fillna('').str.upper().str.strip().replace('', 'MARCĂ NECOMPLETATĂ')
     d['model'] = d['model'].fillna('').str.upper().str.strip()
     d.loc[d.model.isin(['', '---']), 'model'] = d['typ'].fillna('').str.upper()
     d['bodybuilder'] = ''
@@ -160,12 +160,12 @@ if __name__ == '__main__':
     else:
         # rularea zilnică: doar ultimele 3 luni (istoricul se încarcă separat, cu europa-pl-backfill.yml)
         p3 = (today.replace(day=1) - datetime.timedelta(days=80)).strftime('%Y%m')
-        todo = months_between(p3, prev); force = False
+        todo = months_between(p3, prev) if today.day >= 5 else []; force = False
     done, fail = [], []
     t0 = time.time()
     for ym in todo:
         out = f'{DB}/rec_{ym}.parquet'
-        refresh = ym == prev and today.day <= 20     # luna trecută se reîmprospătează până pe 20
+        refresh = ym == prev and today.day == 20     # luna trecută se reia o dată, pe 20 (înmatriculări întârziate)
         if os.path.exists(out) and not force and not refresh:
             continue
         if time.time() - t0 > 5 * 3600:
