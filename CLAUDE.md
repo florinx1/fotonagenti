@@ -82,3 +82,9 @@ Aplicația PWA „Foton by Inter Cargo” (repo `florinx1/fotonagenti`) este fol
 - **Briefingul comercial FOTON NU apare în aplicație.** Se trimite doar pe e-mail lui Florin și lui Alex.
 - Dimensiuni: segment, categorie comunitară (inclusiv N1G/N2G/N3G), suprastructură DGPCI, finanțare (Leasing = „proprietar, netitular CI”; Achiziție directă = „proprietar și titular CI”), combustibil, județ.
 - Service worker-ul încarcă `data/*.json` network-first, ca luna nouă să apară imediat.
+
+## Piețe europene
+- `europa.html`: pagina „Piețe europene – analiză” (tile pe ecranul principal), câte o filă pe țară (`?t=es`). Fiecare țară e o analiză separată; comparația cu România apare doar la butonul „Compară cu România” (citește `data/dgpci.json`).
+- Spania: `data/eu_es.json`, generat de `.github/workflows/europa-lunar.yml` (zilnic) cu `europa/es/es_monthly.py` (descarcă microdatele DGT, format fix 714 caractere) și `europa/build_eu.py es`. Istoric în `europa/es/db/rec_YYYYMM.parquet`. Nu edita JSON-ul de mână.
+- La vehiculele finalizate de carosieri se ia marca șasiului (`MARCA_VEHICULO_BASE`). Finanțarea e indicativul de renting din DGT. Regiunea = provincia vehiculului.
+- Țări în pregătire (file „în curând”, lista `TARI`/`DISPON` în `europa.html`): Polonia, Cehia, Ungaria, Germania, Bulgaria, Serbia, UE pe țări.
