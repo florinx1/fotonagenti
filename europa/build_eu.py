@@ -40,6 +40,9 @@ SEGL = {'N1 (<=3.5t)': 'N1 · LCV ≤3,5 t', 'N2 (3.5-12t)': 'N2 · camioane 3,5
         'N3 Autotractoare': 'N3 · autotractoare', 'Microbuze (M2)': 'M2 · microbuze', 'Autobuze/autocare (M3)': 'M3 · autobuze/autocare',
         'Semiremorci (O)': 'Semiremorci', 'Remorci grele (O3/O4)': 'Remorci grele O3/O4', 'Remorci usoare (O1/O2)': 'Remorci ușoare O1/O2'}
 d = d[d.segment.isin(SEG)]
+# pick-up: DGT codifică multe pick-up-uri (ex. Ford Ranger) ca „BA camion”; le recunoaștem și după model, ca la România
+PICKUP_RX = r'RANGER|HILUX|AMAROK|\bBTF\b|D-?MAX|MUSSO|\bT60\b|\bT90\b|TUNLAND|GLADIATOR|L200|TRITON|NAVARA|DUSTER PICK|\bRAM\b|T9EV|\bKP\d|\bPOER\b|CANNON|RIDDARA|SHARK'
+d.loc[d.segment.eq('N1 (<=3.5t)') & d.model.fillna('').str.upper().str.contains(PICKUP_RX, regex=True), 'supra'] = 'Pick-up'
 FUELS = ['Diesel', 'Electric', 'Hibrid', 'Benzina', 'Gaz (GPL/GNC/GNL)', 'Hidrogen', 'Altul', 'Fara motor/N.A.']
 d.loc[~d.fuel_group.isin(FUELS), 'fuel_group'] = 'Altul'
 # modelele rare (sub 3 bucăți în toată perioada, per marcă) se strâng în „Altele”
