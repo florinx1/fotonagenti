@@ -195,6 +195,7 @@ function doPost(e) {
       if (req.action === 'list')      return out(Object.assign({ ok: true }, list_(me)));
       if (req.action === 'preturi')   return out({ ok: true, preturi: prices_() });
       if (req.action === 'aprobare')  return out(Object.assign({ ok: true }, aprobare_(me, req.nr, req.decizie, req.motiv)));
+      if (req.action === 'verificaClient') return out({ ok: true, alte: alteOferteClient_(me, req.c || {}) });
       if (req.action === 'save')      return out(Object.assign({ ok: true }, save_(me, req.rec, req)));
       if (req.action === 'etapa')     return out(Object.assign({ ok: true }, etapa_(me, req.nr, req.etapa, req.date || {})));
       if (req.action === 'aloc')      return out(Object.assign({ ok: true }, aloc_(me, req.nr, req.vin, req.manual, req.nota)));
@@ -303,6 +304,33 @@ function save_(me, rec, req) {
   if (cerereAprobare && !req.pdf) trimiteCerereAprobare_(o, null);
   res.etapa = o.etapa; res.pretMinim = min; res.pretAprobat = o.pretAprobat || '';
   return res;
+}
+
+/* Clientul a mai primit ofertă de la alt vânzător? (aceeași firmă după CUI, același nume sau același telefon)
+   Vânzătorul nu vede ofertele altora, deci verificarea se face aici și întoarce doar cine a ofertat și cum îl contactezi. */
+function normNume_(s) {
+  const t = ' ' + String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[.\-]/g, '').replace(/[^A-Z0-9]+/g, ' ') + ' ';
+  return t.replace(/ (SRL|SRLD|SA|SC|PFA|II|IF|SOCIETATEA) /g, ' ').replace(/ (SRL|SRLD|SA|SC|PFA|II|IF) /g, ' ').replace(/ /g, '');
+}
+function alteOferteClient_(me, c) {
+  const cui = String(c.cui || '').replace(/\D/g, ''), nume = normNume_(c.client), tel = String(c.telefon || '').replace(/\D/g, '').slice(-9);
+  if (cui.length < 4 && nume.length < 4 && tel.length < 9) return [];
+  const limita = Utilities.formatDate(new Date(Date.now() - 365 * 864e5), 'Europe/Bucharest', 'yyyy-MM-dd');
+  const useri = {}; const tels = {};
+  const gasite = rowsAll_().rows.filter(r => {
+    if (String(r.nr) === String(c.nr || '') || owner_(me, r)) return false;
+    if (['pierduta', 'anulata'].indexOf(r.etapa) >= 0 || String(r.data || '') < limita) return false;
+    const rc = String(r.cui || '').replace(/\D/g, ''), rt = String(r.telefon || '').replace(/\D/g, '').slice(-9);
+    return (cui.length >= 4 && rc === cui) || (nume.length >= 4 && normNume_(r.client) === nume) || (tel.length === 9 && rt === tel);
+  });
+  gasite.sort((a, b) => String(b.data).localeCompare(String(a.data)));
+  const vazut = {};
+  return gasite.filter(r => { const k = r.vanzatorUser || r.emailVanzator || r.vanzator; if (vazut[k]) return false; vazut[k] = true; return true; }).slice(0, 5).map(r => {
+    const k = r.vanzatorUser || ''; if (k && !(k in useri)) useri[k] = user_(k) || usersAll_().find(x => x.user === k) || null;
+    const u = useri[k];
+    return { nr: r.nr, data: r.data, client: r.client, model: r.model, etapa: (ET[r.etapa] || {}).l || r.etapa,
+      vanzator: (u && u.nume) || r.vanzator, telefon: String((u && u.telefon) || ''), email: (u && u.email) || r.emailVanzator || '' };
+  });
 }
 
 function validDate_(s) { return /^\d{4}-\d\d-\d\d$/.test(String(s || '')); }
