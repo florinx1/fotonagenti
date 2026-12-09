@@ -95,4 +95,5 @@ Aplicația PWA „Foton by Inter Cargo” (repo `florinx1/fotonagenti`) este fol
 - Workflow `europa-hu.yml` (săptămânal): Ungaria + ACEA. Polonia (`europa/pl`, CEPiK API) și Cehia (`europa/cz`, extrasul RSV) rulează în `europa-lunar.yml`; istoricul Poloniei în `europa-pl-backfill.yml`.
 - Grecia: fila `?t=gr` folosește tot `data/eu_acea.json` (preselectează Grecia).
 - Serbia: `data/eu_rs.json` din `europa/rs/rs_data.py`, cu cifrele introduse manual din comunicatele trimestriale RZS (site-ul RZS blochează GitHub). La fiecare comunicat nou (aprox. martie, iunie, septembrie, decembrie) se adaugă trimestrul în `Q` și se rulează scriptul.
-- Țări încă neactivate în `DISPON` (`europa.html`): Polonia (istoric în curs), Cehia (extrasul RSV pare să nu mai conțină înmatriculările din aprilie 2025 încoace – de verificat), Germania.
+- Polonia activată (dec. 2026): istoric CEPiK ian. 2023 – nov. 2026 verificat față de PZPM 2025 (camioane noi >3,5 t: CEPiK 27.828 vs PZPM 29.979, același top 5 mărci). Marca lipsă din CEPiK se deduce din model în `build_eu.py`. PZPM (www1.pzpm.org.pl, fișier lunar PZPM_SCiBUS_MM_YYYY.xlsx) e sursa de referință pentru verificare; nu e încă integrat automat.
+- Țări încă neactivate în `DISPON` (`europa.html`): Cehia (extrasul RSV pare să nu mai conțină înmatriculările din aprilie 2025 încoace – de verificat), Germania.

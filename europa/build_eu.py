@@ -31,6 +31,16 @@ META = {
 base = os.path.join(os.path.dirname(__file__), CC)
 d = pd.concat([pd.read_parquet(p) for p in sorted(glob.glob(f'{base}/db/rec_*.parquet'))], ignore_index=True)
 d['brand_n'] = [norm_brand(b, m, c) for b, m, c in zip(d.brand, d.model, d.cat)]
+# marcă necompletată în registru (frecvent în CEPiK): se deduce din model, doar dacă modelul e clar al unei singure mărci
+NEC = 'MARCĂ NECOMPLETATĂ'
+_mk = d.model.fillna('').str.upper().str.strip()
+_ok = (d.brand_n != NEC) & (_mk.str.len() >= 3) & ~_mk.str.fullmatch(r'[\d\s/.,-]*')
+_t = d[_ok].assign(mk=_mk[_ok]).groupby(['mk', 'brand_n'])['count'].sum().reset_index()
+_t['tot'] = _t.groupby('mk')['count'].transform('sum')
+_t = _t[(_t['count'] / _t.tot >= 0.9) & (_t.tot >= 20)]
+_map = dict(zip(_t.mk, _t.brand_n))
+_nec = d.brand_n == NEC
+d.loc[_nec, 'brand_n'] = _mk[_nec].map(_map).fillna(NEC)
 m = d.model.fillna('').str.upper().str.replace(r'[.,;].*$', '', regex=True).str.replace(r'\s+BJ\w.*$', '', regex=True).str.strip()
 d['model_k'] = m.str[:30].replace('', 'Nespecificat')
 

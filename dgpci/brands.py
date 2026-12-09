@@ -16,7 +16,7 @@ PREFIX = [
     (r'^(SINOTRUK|HOWO|SITRAK)', 'SINOTRUK'), (r'^(GWM|GREAT WALL)', 'GWM'), (r'^CENNTRO', 'CENNTRO'),
     (r'^GRANTON', 'GRANTON'), (r'^ZHONGTONG', 'ZHONGTONG'), (r'^(GOLDEN DRAGON)', 'GOLDEN DRAGON'),
     (r'^SKYWELL', 'SKYWELL'), (r'^SWM', 'SWM'), (r'^LEAPMOTOR', 'LEAPMOTOR'), (r'^KAIYI', 'KAIYI'),
-    (r'^(XCMG)', 'XCMG'), (r'^SANY', 'SANY'), (r'^JMC', 'JMC'), (r'^CHANGAN', 'CHANGAN'), (r'^DAYUN', 'DAYUN'), (r'^ANKAI', 'ANKAI'), (r'^KAMA\b', 'KAMA'), (r'^ZOOMLION', 'ZOOMLION'), (r'^FARIZON|^GEELY', 'FARIZON (GEELY)'),
+    (r'^(XCMG)', 'XCMG'), (r'^SANY', 'SANY'), (r'^JMC', 'JMC'), (r'^CHANGAN', 'CHANGAN'), (r'^DAYUN', 'DAYUN'), (r'^ANKAI', 'ANKAI'), (r'^KAMA\b', 'KAMA'), (r'^ZOOMLION', 'ZOOMLION'), (r'^(KOEGEL|KOGEL|KÖGEL)', 'KÖGEL'), (r'^(KAESSBOHRER|KASSBOHRER|KÄSSBOHRER)', 'KÄSSBOHRER'), (r'^ACORD/IVECO', 'IVECO'), (r'^SCHWARZM', 'SCHWARZMÜLLER'), (r'^FARIZON|^GEELY', 'FARIZON (GEELY)'),
 ]
 # Completed multi-stage vehicles registered under the bodybuilder: chassis read from model name.
 MODEL_CHASSIS = [(r'TRANSIT', 'FORD'), (r'SPRINTER|SPIRNTER', 'MERCEDES-BENZ'), (r'CRAFTER', 'VOLKSWAGEN'),
