@@ -204,6 +204,8 @@ function doPost(e) {
       if (req.action === 'cerereSerie') return out(Object.assign({ ok: true }, cerereSerie_(me, req.nr)));
       if (req.action === 'pfAprobare') return out(Object.assign({ ok: true }, pfAprobare_(me, req.nr, req.decizie, req.motiv)));
       if (req.action === 'proformaStinge') return out(Object.assign({ ok: true }, proformaStinge_(me, req.nr, req.motiv, req.nota)));
+      if (req.action === 'agenti')    return out({ ok: true, agenti: agenti_(me) });
+      if (req.action === 'transfer')  return out(Object.assign({ ok: true }, transfer_(me, req.nr, req.catre, req.motiv)));
       if (req.action === 'comision')  return out(Object.assign({ ok: true }, comision_(me, req.nr, req.date || {})));
       if (req.action === 'parola')    return out(Object.assign({ ok: true }, parola_(me, req.vechi, req.noua)));
       if (req.action === 'telefon')   return out(Object.assign({ ok: true }, telefon_(me, req.telefon)));
@@ -243,7 +245,7 @@ function visible_(me, r) {
   if (me.rol === 'operator') return ['avans','incarcat','acte','pdi'].indexOf(r.etapa) >= 0 || (r.etapa === 'alocata' && !!r.facturaAvansNr);
   return false;
 }
-function hist_(nr, et, de, det) { tab_(HIST, HCOLS, false).appendRow([nowIso(), nr, et, (ET[et] || {}).l || et, de, det || '']); }
+function hist_(nr, et, de, det) { tab_(HIST, HCOLS, false).appendRow([nowIso(), nr, et, (ET[et] || {}).l || ({ transfer: 'Schimbare agent' }[et]) || et, de, det || '']); }
 function list_(me) {
   const rows = rowsAll_().rows.filter(r => visible_(me, r));
   const nrs = {}; rows.forEach(r => nrs[r.nr] = true);
@@ -464,18 +466,32 @@ function proforma_(me, nr, d, modifica) {
   }
   let linii = (p.linii || []).slice(0, 30).map(l => ({ n: str_(l.n, 200), q: num_(l.q) || 1, p: num_(l.p), d: (l.d || []).slice(0, 20).map(x => [str_(x[0], 60), str_(x[1], 160)]) }));
   if (!linii.length || !(linii[0].p > 0)) throw new Error('Oferta nu are preț pentru vehicul');
-  let net, vat, gross, avPct = Number(r.avansPct) || 20, avans;
+  // număr de unități (ex. clientul ia 3 vehicule din aceeași ofertă): se aplică la vehicul și la opționale
+  const cant = Math.max(1, Math.min(50, parseInt(d.cant, 10) || 1));
+  let net, vat, gross, avPct = Number(r.avansPct) || 20, avans, avansMod = 'pct';
   if (tip === 'rezervare') {
     // o singură linie: rezervarea vehiculului; suma (cu TVA) o scrie vânzătorul, fără minim
     const suma = num_(String(d.suma || '').replace(/\s/g, '').replace(',', '.'));
     if (!(suma > 0)) throw new Error('Completează suma de rezervare (lei, cu TVA)');
     gross = suma; net = num_(suma / 1.21); vat = num_(gross - net);
-    linii = [{ n: 'Rezervare autovehicul ' + linii[0].n, q: 1, p: net, d: linii[0].d }];
+    linii = [{ n: (cant > 1 ? 'Rezervare ' + cant + ' autovehicule ' : 'Rezervare autovehicul ') + linii[0].n, q: 1, p: net, d: linii[0].d }];
     avPct = ''; avans = gross;
   } else {
     if (moneda === 'RON') linii = linii.map(l => Object.assign(l, { p: num_(l.p * curs) }));
+    linii.forEach(l => l.q = cant);
     net = num_(linii.reduce((s, l) => s + l.p * l.q, 0)); vat = num_(net * 0.21); gross = num_(net + vat);
-    avans = tip === 'leasing' ? 0 : num_(gross * avPct / 100);
+    if (tip === 'leasing') avans = 0;
+    else if (d.avansMod === 'suma') {
+      // avansul îl alege vânzătorul ca sumă (cu TVA, în moneda proformei)
+      avans = num_(String(d.avansVal || '').replace(/\s/g, '').replace(',', '.'));
+      if (!(avans > 0)) throw new Error('Scrie suma avansului (cu TVA)');
+      if (avans > gross) throw new Error('Avansul nu poate depăși totalul proformei (' + bani_(gross, moneda) + ')');
+      avansMod = 'suma'; avPct = Math.round(avans / gross * 10000) / 100;
+    } else {
+      if (d.avansVal !== undefined && d.avansVal !== '') avPct = Number(String(d.avansVal).replace(',', '.'));
+      if (!(avPct > 0 && avPct <= 100)) throw new Error('Procentul de avans trebuie să fie între 1 și 100');
+      avPct = Math.round(avPct * 100) / 100; avans = num_(gross * avPct / 100);
+    }
   }
   const all = proformeAll_();
   const next = all.reduce((m, x) => Math.max(m, Number(x.nr) || 0), 0) + 1;
@@ -484,7 +500,7 @@ function proforma_(me, nr, d, modifica) {
     curs: moneda === 'RON' && tip !== 'rezervare' ? curs : '', cursInfo: moneda === 'RON' && tip !== 'rezervare' ? str_(d.cursInfo, 120) : '',
     cump: { nume: str_(c.nume, 160), cui: str_(c.cui, 40), rc: str_(c.rc, 40), adr: str_(c.adr), pers: str_(c.pers, 80), tel: str_(c.tel, 40), mail: str_(c.mail, 80), pf: !!c.pf },
     fin: fin && { nume: str_(fin.nume, 160), cui: str_(fin.cui, 40), rc: str_(fin.rc, 40), adr: str_(fin.adr) },
-    linii, net, vat, gross, avansPct: avPct, avans,
+    linii, net, vat, gross, avansPct: avPct, avans, avansMod, cant,
     emitent: { nume: me.nume, email: me.email, telefon: String(me.telefon || '') } };
   const vechi = mod ? [] : all.filter(x => x.ofertaNr === String(nr) && (x.stare === 'Emisă' || x.stare === 'De aprobat'));
   // proforma emisă de vânzător pleacă la client doar după aprobarea unui administrator
@@ -504,7 +520,7 @@ function proforma_(me, nr, d, modifica) {
   if (!reemis && !mod) { r.etapa = 'proforma'; r.status = ET.proforma.l; r.etapaLa = nowIso(); }
   r.actualizat = nowIso(); writeRow_(g.sh, r);
   hist_(nr, mod ? r.etapa : 'proforma', me.nume, (mod ? 'Proformă modificată ' : reemis ? 'Proformă reemisă ' : 'Proformă emisă ') + numar + (vechi.length ? ' (înlocuiește ' + vechi.map(x => x.numar).join(', ') + ')' : '') +
-    (fin ? ' · leasing ' + fin.nume : '') + (tip === 'rezervare' ? ' · rezervare ' + bani_(gross, moneda) + ' cu TVA' : ' · total ' + bani_(gross, moneda) + ' cu TVA' + (avans ? ' · avans ' + avPct + '% ' + bani_(avans, moneda) : '')) + (P.curs ? ' · curs ' + P.curs : ''));
+    (fin ? ' · leasing ' + fin.nume : '') + (tip === 'rezervare' ? ' · rezervare ' + bani_(gross, moneda) + ' cu TVA' : ' · total ' + bani_(gross, moneda) + ' cu TVA' + (avans ? ' · avans ' + (avansMod === 'suma' ? '' : avPct + '% ') + bani_(avans, moneda) : '')) + (cant > 1 ? ' · ' + cant + ' unități' : '') + (P.curs ? ' · curs ' + P.curs : ''));
   return { proforma: P, etapa: r.etapa, stare: row.stare };
 }
 // PDF-ul proformei (generat în aplicație) se salvează în Drive și pleacă pe e-mail la conducere
@@ -520,7 +536,7 @@ function proformaPdf_(me, numar, b64, name, modificat) {
     const P = JSON.parse(p.payload || '{}'); const deAp = p.stare === 'De aprobat';
     const html = (deAp ? '<p style="background:#fff3d6;padding:8px 10px;border-radius:6px"><b>Proforma așteaptă aprobarea ta.</b> Vânzătorul o poate trimite clientului doar după ce un administrator o aprobă: aplicație → Arhivă → oferta → Etape → „Aprobă proforma” sau „Respinge proforma”.</p>' : '') +
       '<p><b>' + esc_(me.nume) + '</b> a ' + (modificat ? 'modificat' : 'emis') + ' proforma <b>' + esc_(numar) + '</b> către <b>' + esc_(p.tip === 'leasing' ? p.cumparator : r.client) + '</b>' + (p.tip === 'leasing' ? ' pentru leasing (finanțator ' + esc_(p.cumparator) + ', utilizator ' + esc_(p.utilizator) + ')' : '') + '.</p>' +
-      '<p>' + (p.tip === 'rezervare' ? 'Proformă de rezervare: <b>' + bani_(p.totalCuTVA, P.moneda) + '</b> cu TVA' : 'Total ' + bani_(p.totalCuTVA, P.moneda) + ' cu TVA' + (P.avans ? ' · avans ' + P.avansPct + '% = <b>' + bani_(P.avans, P.moneda) + '</b>' : '')) + '.</p>' + rez_(r) + '<p><a href="' + p.pdfLink + '">Vezi PDF-ul proformei în Drive</a></p>';
+      '<p>' + (p.tip === 'rezervare' ? 'Proformă de rezervare: <b>' + bani_(p.totalCuTVA, P.moneda) + '</b> cu TVA' : 'Total ' + bani_(p.totalCuTVA, P.moneda) + ' cu TVA' + (P.cant > 1 ? ' · <b>' + P.cant + ' unități</b>' : '') + (P.avans ? ' · avans ' + (P.avansMod === 'suma' ? '' : P.avansPct + '% ') + '= <b>' + bani_(P.avans, P.moneda) + '</b>' : '')) + '.</p>' + rez_(r) + '<p><a href="' + p.pdfLink + '">Vezi PDF-ul proformei în Drive</a></p>';
     const opt = { htmlBody: '<div style="font-family:Arial,sans-serif;font-size:14px;color:#222">' + html + '</div>', name: SENDER }; // fără PDF atașat
     if (r.emailVanzator) opt.replyTo = r.emailVanzator;
     try { MailApp.sendEmail(OFERTA_NOUA_CATRE, (deAp ? 'De aprobat: proformă ' : modificat ? 'Proformă modificată ' : 'Proformă emisă ') + numar + ' – ' + r.vanzator + ' – ' + r.client, html.replace(/<[^>]+>/g, ' '), opt); } catch (e) { Logger.log(e); }
@@ -659,6 +675,33 @@ function sterge_(me, nrs) {
   if (n > 1) { const v = hs.getRange(2, 2, n - 1, 1).getValues(); for (let i = v.length - 1; i >= 0; i--) if (set[String(v[i][0])]) hs.deleteRow(i + 2); }
   Logger.log(me.nume + ' a șters ofertele: ' + del.map(r => r.nr).join(', '));
   return { sterse: del.length, pdf };
+}
+/* ---------------- schimbare agent (transfer client) ----------------
+   Vânzătorul ofertei (sau un administrator) o mută la alt vânzător, de ex. la cel din zona clientului. Motivul e obligatoriu.
+   Noul vânzător devine proprietarul ofertei (o vede, o continuă, primește alertele); fostul vânzător nu o mai vede. */
+function agenti_(me) {
+  const fixed = Object.keys(ADMINS).map(k => user_(k));
+  return fixed.concat(usersAll_().filter(u => u.activ && u.rol !== 'operator')).map(u => ({ user: u.user, nume: u.nume, rol: u.rol }))
+    .sort((a, b) => String(a.nume).localeCompare(String(b.nume), 'ro'));
+}
+function transfer_(me, nr, catre, motiv) {
+  const g = getRow_(nr); const r = g.r;
+  if (!(me.rol === 'admin' || owner_(me, r))) throw new Error('Doar vânzătorul ofertei sau un administrator poate schimba agentul');
+  if (['finalizata','pierduta','anulata'].indexOf(r.etapa) >= 0) throw new Error('Oferta este închisă („' + ET[r.etapa].l + '”) și nu se mai transferă');
+  motiv = str_(motiv, 400); if (motiv.length < 5) throw new Error('Scrie motivul schimbării agentului');
+  const nou = user_(catre); if (!nou || nou.rol === 'operator') throw new Error('Alege vânzătorul către care se transferă oferta');
+  if (nou.user === r.vanzatorUser) throw new Error('Oferta este deja la ' + nou.nume);
+  const vechi = { nume: r.vanzator, email: r.emailVanzator };
+  r.vanzator = nou.nume; r.emailVanzator = nou.email; r.vanzatorUser = nou.user; r.actualizat = nowIso();
+  writeRow_(g.sh, r);
+  proformeAll_().filter(p => p.ofertaNr === String(nr)).forEach(p => { p.vanzator = nou.nume; pfWrite_(p); });
+  const det = 'Agent schimbat: ' + (vechi.nume || '–') + ' → ' + nou.nume + ' · motiv: ' + motiv;
+  hist_(nr, 'transfer', me.nume, det);
+  const cc = [vechi.email, OFERTA_NOUA_CATRE].filter(Boolean).join(',');
+  mail_(nou.email, 'Ofertă transferată către tine – ' + r.client + ' (' + nr + ')',
+    '<p>' + esc_(me.nume) + ' a transferat către tine oferta <b>' + esc_(nr) + '</b> pentru <b>' + esc_(r.client) + '</b>' + (vechi.nume ? ' (până acum la ' + esc_(vechi.nume) + ')' : '') + '.</p>' +
+    '<p>Motiv: ' + esc_(motiv) + '</p><p>De acum oferta este a ta: o găsești în aplicație (Arhivă) și continui tu pașii următori.</p>' + rez_(r), cc);
+  return { etapa: r.etapa, vanzator: nou.nume };
 }
 function comision_(me, nr, d) {
   if (me.rol !== 'admin') throw new Error('Doar administratorii setează comisioane');
