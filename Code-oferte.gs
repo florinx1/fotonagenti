@@ -677,7 +677,7 @@ function sterge_(me, nrs) {
   return { sterse: del.length, pdf };
 }
 /* ---------------- schimbare agent (transfer client) ----------------
-   Vânzătorul ofertei (sau un administrator) o mută la alt vânzător, de ex. la cel din zona clientului. Motivul e obligatoriu.
+   Orice utilizator care vede oferta o mută la alt vânzător, de ex. la cel din zona clientului. Motivul e obligatoriu.
    Noul vânzător devine proprietarul ofertei (o vede, o continuă, primește alertele); fostul vânzător nu o mai vede. */
 function agenti_(me) {
   const fixed = Object.keys(ADMINS).map(k => user_(k));
@@ -686,7 +686,7 @@ function agenti_(me) {
 }
 function transfer_(me, nr, catre, motiv) {
   const g = getRow_(nr); const r = g.r;
-  if (!(me.rol === 'admin' || owner_(me, r))) throw new Error('Doar vânzătorul ofertei sau un administrator poate schimba agentul');
+  if (!visible_(me, r)) throw new Error('Nu ai acces la această ofertă');
   if (['finalizata','pierduta','anulata'].indexOf(r.etapa) >= 0) throw new Error('Oferta este închisă („' + ET[r.etapa].l + '”) și nu se mai transferă');
   motiv = str_(motiv, 400); if (motiv.length < 5) throw new Error('Scrie motivul schimbării agentului');
   const nou = user_(catre); if (!nou || nou.rol === 'operator') throw new Error('Alege vânzătorul către care se transferă oferta');
