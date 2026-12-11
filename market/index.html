@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Romanian Commercial Vehicle Market – Analysis</title>
+<meta name="robots" content="noindex,nofollow" />
+<meta name="theme-color" content="#1F3864" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="Foton by Inter Cargo" />
+<link rel="apple-touch-icon" href="../icons/icon-192.png" />
+<link rel="icon" href="../icons/icon-192.png" />
+<link rel="stylesheet" href="../styles.css" />
+<style>
+  .viz-root{ --series-1:#2a78d6; --series-hi:#d9711f; --bar-bg:#ecebe6; }
+  body{ padding-bottom:24px; }
+  .pm-wrap{ max-width:980px; margin:0 auto; padding:14px 12px 40px; }
+  .pm-filters{ display:flex; gap:8px; flex-wrap:wrap; position:sticky; top:64px; z-index:5; background:var(--page); padding:8px 0 10px; }
+  .pm-filters label{ display:flex; flex-direction:column; gap:3px; font-size:11.5px; font-weight:600; color:var(--text-secondary); flex:1; min-width:150px; }
+  .pm-filters select{ font-size:14.5px; padding:9px 10px; border:1px solid var(--gridline); border-radius:10px; background:var(--surface-1); color:var(--text-primary); }
+  .pm-note{ font-size:12px; color:var(--text-muted); margin:2px 0 12px; line-height:1.45; }
+  .pm-kpis{ display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin-bottom:12px; }
+  .pm-kpi{ background:var(--surface-1); border:1px solid var(--gridline); border-radius:14px; padding:12px 14px; }
+  .pm-kpi .k{ font-size:11.5px; color:var(--text-secondary); font-weight:600; text-transform:uppercase; letter-spacing:.03em; }
+  .pm-kpi .v{ font-size:26px; font-weight:750; color:var(--text-primary); margin-top:4px; font-variant-numeric:tabular-nums; }
+  .pm-kpi .s{ font-size:12.5px; color:var(--text-secondary); margin-top:2px; }
+  .up{ color:var(--good); font-weight:700; } .down{ color:var(--critical); font-weight:700; } .flat{ color:var(--text-muted); font-weight:700; }
+  .pm-card{ background:var(--surface-1); border:1px solid var(--gridline); border-radius:14px; padding:14px; margin-bottom:12px; }
+  .tblwrap{ overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  .pm-card h2{ font-size:15.5px; margin:0 0 4px; color:var(--navy); }
+  .pm-card .sub{ font-size:12px; color:var(--text-muted); margin-bottom:10px; }
+  .pm-grid2{ display:grid; grid-template-columns:1fr; gap:12px; }
+  @media(min-width:820px){ .pm-grid2{ grid-template-columns:1fr 1fr; } }
+  table.pm{ width:100%; border-collapse:collapse; font-size:13px; font-variant-numeric:tabular-nums; }
+  table.pm th{ text-align:right; font-size:11px; color:var(--text-muted); font-weight:600; padding:4px 6px; border-bottom:1px solid var(--gridline); white-space:nowrap; }
+  table.pm th:nth-child(-n+2){ text-align:left; }
+  table.pm td{ padding:6px 6px; border-bottom:1px solid #efeee9; text-align:right; white-space:nowrap; }
+  table.pm td:nth-child(2){ text-align:left; white-space:normal; }
+  table.pm td:first-child{ text-align:left; color:var(--text-muted); width:26px; }
+  table.pm tr.hi td{ background:#fff4e8; font-weight:700; }
+  .tag{ display:inline-block; font-size:10px; font-weight:700; padding:1px 6px; border-radius:999px; background:#eef2f8; color:var(--navy); margin-left:6px; vertical-align:1px; }
+  .tag.cn{ background:#fdecec; color:#a42b2b; }
+  .sharebar{ display:inline-block; height:6px; border-radius:3px; background:var(--series-1); vertical-align:middle; margin-right:6px; }
+  tr.hi .sharebar{ background:var(--series-hi); }
+  .pm-more{ margin-top:8px; border:1px solid var(--gridline); background:var(--surface-1); color:var(--navy); font-weight:600; border-radius:10px; padding:7px 12px; font-size:13px; cursor:pointer; }
+  .chart{ width:100%; overflow:visible; }
+  .chart text{ font-size:10.5px; fill:var(--text-secondary); font-family:system-ui,-apple-system,"Segoe UI",sans-serif; }
+  .chart .grid{ stroke:var(--gridline); stroke-width:1; }
+  .chart rect.b{ fill:#b9c8dc; } .chart rect.b.sel{ fill:var(--series-1); } .chart rect.hit{ fill:transparent; }
+  .chart rect.hit:hover + rect.b, .chart g.col:hover rect.b{ fill:var(--blue-dark); }
+  .tip{ position:fixed; pointer-events:none; background:#0b0b0b; color:#fff; font-size:12px; padding:6px 9px; border-radius:8px; z-index:50; display:none; white-space:nowrap; }
+  .hbar{ display:grid; grid-template-columns:minmax(90px,38%) 1fr 64px; align-items:center; gap:8px; font-size:13px; margin:5px 0; }
+  .hbar .lbl{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .hbar .trk{ background:var(--bar-bg); border-radius:4px; height:12px; position:relative; }
+  .hbar .fill{ position:absolute; left:0; top:0; bottom:0; border-radius:4px; background:var(--series-1); min-width:2px; }
+  .hbar .val{ text-align:right; font-variant-numeric:tabular-nums; color:var(--text-primary); }
+  .foton-box{ border:1.5px solid #d9711f; }
+  .empty{ color:var(--text-muted); font-size:13px; padding:6px 0; }
+  .loading{ padding:40px 0; text-align:center; color:var(--text-muted); }
+  .seg-tbl td:nth-child(2){ font-weight:600; }
+  .login{ max-width:380px; margin:40px auto; display:flex; flex-direction:column; gap:10px; }
+  .login label{ display:flex; flex-direction:column; gap:4px; font-size:12px; font-weight:600; color:var(--text-secondary); }
+  .login input{ font-size:15px; padding:10px 11px; border:1px solid var(--gridline); border-radius:10px; background:var(--surface-1); color:var(--text-primary); }
+  .login-btn{ background:var(--navy); color:#fff; border:0; padding:11px 12px; font-size:14.5px; margin-top:4px; }
+  .login-btn:disabled{ opacity:.6; }
+  .login[hidden]{ display:none; }
+  .login-err{ color:var(--critical); font-size:13px; min-height:1em; }
+  .logout{ background:transparent; color:#fff; border:1px solid rgba(255,255,255,.5); border-radius:8px; padding:5px 9px; font-size:12px; margin-left:8px; cursor:pointer; }
+</style>
+</head>
+<body class="viz-root no-tabbar">
+<header class="app-header">
+  
+  <div class="app-header-text">
+    <div class="app-header-title">Romanian Commercial Vehicle Market – Analysis</div>
+    <div class="app-header-sub" id="hdrSub" style="display:block;opacity:.8">New registrations · source DGPCI</div>
+  </div>
+  <div class="app-header-brands" aria-hidden="true">
+    <img src="../icons/brand/foton.png" alt="Foton" class="brand-badge" />
+    <img src="../icons/brand/intercargo.png" alt="Inter Cargo" class="brand-badge" />
+  </div>
+  <button id="logout" class="logout" hidden>Sign out</button>
+</header>
+
+<div class="pm-wrap">
+  <form id="loginForm" class="pm-card login" autocomplete="on">    <h2>Sign in</h2>
+    <div class="sub">Access is restricted. Please enter the username and password you received from Inter Cargo Grup.</div>
+    <label>Username<input id="lUser" name="username" autocomplete="username" autocapitalize="off" spellcheck="false" required /></label>
+    <label>Password<input id="lPass" name="password" type="password" autocomplete="current-password" required /></label>
+    <button id="lBtn" type="submit" class="pm-more login-btn">Sign in</button>
+    <div id="lErr" class="login-err" role="alert"></div>
+  </form>
+  <div id="loading" class="loading" hidden>Loading…</div>
+  <div id="app" hidden>
+    <div class="pm-filters">
+      <label>Period<select id="fPer"></select></label>
+      <label>Segment<select id="fSeg"></select></label>
+      <label>Fuel<select id="fFuel"></select></label>
+      <label>EU category (N/NG…)<select id="fCat"></select></label>
+      <label>Body type<select id="fSupra"></select></label>
+      <label>Financing<select id="fFin"><option value="all">All</option><option value="0">Direct purchase</option><option value="1">Leasing</option><option value="2">Other (registered keeper only)</option></select></label>
+      <label>Registration type<select id="fKind"><option value="all">New + same-year used</option><option value="0">New only</option><option value="1">Used, first registered the same year only</option></select></label>
+    </div>
+    <p class="pm-note" id="cmpNote"></p>
+
+    <section class="pm-kpis" id="kpis"></section>
+
+    <section class="pm-card">
+      <h2>Monthly trend</h2>
+      <div class="sub" id="trendSub"></div>
+      <svg class="chart" id="trend" height="190" role="img" aria-label="Monthly registrations"></svg>
+    </section>
+
+    <section class="pm-card foton-box" id="fotonCard"></section>
+
+    <div class="pm-grid2">
+      <section class="pm-card"><h2>Brand ranking</h2><div class="sub" id="brSub"></div><div id="brands"></div></section>
+      <section class="pm-card"><h2>Model ranking</h2><div class="sub">Commercial name as registered with DGPCI, top 15</div><div id="models"></div></section>
+    </div>
+
+    <section class="pm-card"><h2>Financing: leasing vs. direct purchase</h2><div class="sub">Leasing = owner is not the registered keeper (the owner is the financing company) · leasing share by brand</div><div id="fin"></div></section>
+
+    <section class="pm-card"><h2>Body type</h2><div class="sub">Body type as registered with DGPCI · change vs. previous year · top 3 brands</div><div id="supra"></div></section>
+
+    <section class="pm-card"><h2>All segments</h2><div class="sub" id="segSub"></div><div id="segs"></div></section>
+
+    <div class="pm-grid2">
+      <section class="pm-card"><h2>Fuel</h2><div class="sub">Powertrain mix in the selected period</div><div id="fuel"></div></section>
+      <section class="pm-card"><h2>EU vehicle category</h2><div class="sub">Including off-road (G) variants: N1G, N2G, N3G</div><div id="cat"></div></section>
+    </div>
+
+    <div class="pm-grid2">
+      <section class="pm-card"><h2>Chinese brands</h2><div class="sub" id="cnSub"></div><div id="cn"></div></section>
+      <section class="pm-card"><h2>Counties</h2><div class="sub">County of the user (for leasing) or of the keeper</div><div id="cty"></div></section>
+    </div>
+
+    <p class="pm-note" id="meta"></p>
+  </div>
+</div>
+<div class="tip" id="tip"></div>
+
+<script>
+(function(){
+'use strict';
+var MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+var MONF=['January','February','March','April','May','June','July','August','September','October','November','December'];
+var MOTOR=[0,1,2,3,4,5];
+var D, S={};
+var $=function(id){return document.getElementById(id);};
+var fmt=function(n){return Math.round(n).toLocaleString('en-GB');};
+var pct=function(a,b){ if(!b) return null; return (a/b-1)*100; };
+var esc=function(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});};
+function delta(v,suffix){ if(v===null||!isFinite(v)) return '<span class="flat">—</span>';
+  var c=v>0.05?'up':(v<-0.05?'down':'flat'); var a=v>0.05?'▲':(v<-0.05?'▼':'•');
+  return '<span class="'+c+'">'+a+' '+(v>0?'+':'')+v.toLocaleString('en-GB',{maximumFractionDigits:1,minimumFractionDigits:1})+(suffix||'%')+'</span>'; }
+function ymLabel(ym){ return MON[+ym.slice(4)-1]+' '+ym.slice(0,4); }
+
+// ---- Login: the data file is encrypted; the password unwraps the key in the browser ----
+var B=function(s){var b=atob(s),u=new Uint8Array(b.length);for(var i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u;};
+var TE=new TextEncoder(), C=window.crypto&&window.crypto.subtle;
+function hex(buf){return Array.prototype.map.call(new Uint8Array(buf),function(x){return ('0'+x.toString(16)).slice(-2);}).join('');}
+function getJSON(u){return fetch(u,{cache:'no-cache'}).then(function(r){if(!r.ok)throw new Error('net');return r.json();});}
+function gunzip(bytes){
+  if(!window.DecompressionStream) throw new Error('browser');
+  return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+}
+function login(user,pass){
+  var keys, ent;
+  return Promise.all([getJSON('keys.json'),C.digest('SHA-256',TE.encode('icg-market|'+user.trim().toLowerCase()))]).then(function(a){
+    keys=a[0]; ent=keys.users[hex(a[1])]; if(!ent) throw new Error('auth');
+    return C.importKey('raw',TE.encode(pass),'PBKDF2',false,['deriveKey']);
+  }).then(function(pk){
+    return C.deriveKey({name:'PBKDF2',salt:B(ent.s),iterations:ent.i,hash:'SHA-256'},pk,{name:'AES-GCM',length:256},false,['decrypt']);
+  }).then(function(k){
+    return C.decrypt({name:'AES-GCM',iv:B(ent.iv)},k,B(ent.w)).catch(function(){throw new Error('auth');});
+  }).then(function(pkcs8){
+    return Promise.all([C.importKey('pkcs8',pkcs8,{name:'ECDH',namedCurve:'P-256'},false,['deriveBits']),getJSON('data.bin')]);
+  }).then(function(a){
+    var enc=a[1];
+    return C.importKey('raw',B(enc.epk),{name:'ECDH',namedCurve:'P-256'},false,[]).then(function(epk){
+      return C.deriveBits({name:'ECDH',public:epk},a[0],256);
+    }).then(function(bits){ return C.importKey('raw',bits,'HKDF',false,['deriveKey']);
+    }).then(function(hk){ return C.deriveKey({name:'HKDF',hash:'SHA-256',salt:new Uint8Array(32),info:TE.encode('icg-market-v1')},hk,{name:'AES-GCM',length:256},false,['decrypt']);
+    }).then(function(k){ return C.decrypt({name:'AES-GCM',iv:B(enc.iv)},k,B(enc.ct));
+    }).then(function(pt){ return gunzip(pt); });
+  }).then(function(txt){ return JSON.parse(txt); });
+}
+$('loginForm').addEventListener('submit',function(e){
+  e.preventDefault();
+  var u=$('lUser').value, p=$('lPass').value, err=$('lErr'), btn=$('lBtn');
+  err.textContent='';
+  if(!C){ err.textContent='Please open this page over https in an up-to-date browser (Chrome, Edge, Safari, Firefox).'; return; }
+  btn.disabled=true; btn.textContent='Signing in…';
+  login(u,p).then(function(data){
+    $('lPass').value=''; $('loginForm').hidden=true; $('logout').hidden=false; $('loading').hidden=false;
+    setTimeout(function(){ init(data); },0);
+  }).catch(function(x){
+    var m=x&&x.message;
+    err.textContent= m==='auth'?'Incorrect username or password.':m==='browser'?'Your browser is too old for this page. Please use an up-to-date Chrome, Edge, Safari or Firefox.':'The data could not be loaded. Please check your connection and try again.';
+  }).then(function(){ btn.disabled=false; btn.textContent='Sign in'; });
+});
+$('logout').addEventListener('click',function(){ location.reload(); });
+
+function init(data){
+  D=data; D.cnSet={}; D.chinese.forEach(function(b){D.cnSet[b]=1;});
+  D.fotonIdx=[D.brands.indexOf('FOTON'),D.brands.indexOf('FOTON CAVAN')];
+  D.pickupBody=D.bodies.indexOf('Pick-up');
+  // periods
+  var ms=D.months, last=ms[ms.length-1], ly=+last.slice(0,4), lm=+last.slice(4);
+  var per=[]; per.push({id:'ytd'+ly,label:ly+' year to date (Jan–'+MON[lm-1]+')',ym:ms.filter(function(m){return +m.slice(0,4)===ly;})});
+  per.push({id:'m'+last,label:'Month: '+MONF[lm-1]+' '+ly,ym:[last]});
+  for(var y=ly-1;y>=+ms[0].slice(0,4);y--) per.push({id:'y'+y,label:'Year '+y,ym:ms.filter(function(m){return +m.slice(0,4)===y;})});
+  ms.slice().reverse().forEach(function(m){ if(m!==last) per.push({id:'m'+m,label:MONF[+m.slice(4)-1]+' '+m.slice(0,4),ym:[m]}); });
+  D.periods=per;
+  $('fPer').innerHTML=per.map(function(p,i){return '<option value="'+i+'">'+esc(p.label)+'</option>';}).join('');
+  var segOpts=[{v:'motor',l:'All commercial vehicles (N + M2/M3)'}];
+  D.seg.forEach(function(s,i){ segOpts.push({v:String(i),l:D.segLabel[s]}); if(i===0) segOpts.push({v:'pickup',l:'N1 · pick-up only'}); });
+  $('fSeg').innerHTML=segOpts.map(function(o){return '<option value="'+o.v+'">'+esc(o.l)+'</option>';}).join('');
+  $('fFuel').innerHTML='<option value="all">All</option>'+D.fuels.map(function(f,i){return '<option value="'+i+'">'+esc(f)+'</option>';}).join('');
+  refreshOpts();
+  ['fPer','fFuel','fKind','fCat','fSupra','fFin'].forEach(function(id){ $(id).addEventListener('change',render); });
+  $('fSeg').addEventListener('change',function(){ refreshOpts(); render(); });
+  $('hdrSub').textContent='Commercial vehicles · DGPCI · data up to '+MONF[lm-1]+' '+ly;
+  $('meta').innerHTML='Source: '+esc(D.meta.source)+'. '+esc(D.meta.note)+' Updated: '+esc(D.meta.generated)+'.';
+  $('loading').hidden=true; $('app').hidden=false;
+  render();
+}
+
+function refreshOpts(){
+  var sm=segMatch($('fSeg').value), ce={}, cu={};
+  D.cube.forEach(function(c){ if(sm(c[1],c[5])){ ce[c[7]]=(ce[c[7]]||0)+c[10]; cu[c[8]]=(cu[c[8]]||0)+c[10]; } });
+  var opt=function(o,lbl){ return Object.keys(o).sort(function(a,b){return o[b]-o[a];}).map(function(k){return '<option value="'+k+'">'+esc(lbl[+k])+'</option>';}).join(''); };
+  $('fCat').innerHTML='<option value="all">All</option>'+Object.keys(ce).sort(function(a,b){return D.eucats[+a]<D.eucats[+b]?-1:1;}).map(function(k){return '<option value="'+k+'">'+esc(D.eucats[+k])+'</option>';}).join('');
+  $('fSupra').innerHTML='<option value="all">All</option>'+opt(cu,D.supras);
+}
+function segMatch(segSel){
+  if(segSel==='motor') return function(s){return s<=5;};
+  if(segSel==='pickup') return function(s,body){return s===0&&body===D.pickupBody;};
+  var k=+segSel; return function(s){return s===k;};
+}
+function prevYm(list){ return list.map(function(m){return (+m.slice(0,4)-1)+m.slice(4);}); }
+function idxSet(list){ var o={}; list.forEach(function(m){ var i=D.months.indexOf(m); if(i>=0) o[i]=1; }); return o; }
+function hasAll(list){ return list.every(function(m){return D.months.indexOf(m)>=0;}); }
+
+function kOk(k){ var v=$('fKind').value; return v==='all'||+v===k; }
+function rowOk(c){ var e=$('fCat').value, u=$('fSupra').value; var fi=$('fFin').value; return kOk(c[6])&&(e==='all'||+e===c[7])&&(u==='all'||+u===c[8])&&(fi==='all'||+fi===c[9]); }
+function aggregate(ymSet, segSel, fuelSel){
+  var sm=segMatch(segSel), fu=fuelSel==='all'?-1:+fuelSel;
+  var r={tot:0,brand:{},model:{},fuel:{},body:{},cat:{},supra:{},sb:{},mcat:{},msup:{},fin:{},bfin:{},ev:0};
+  for(var i=0;i<D.cube.length;i++){ var c=D.cube[i];
+    if(!ymSet[c[0]]||!sm(c[1],c[5])) continue;
+    if(fu>=0&&c[4]!==fu) continue;
+    if(!rowOk(c)) continue;
+    var n=c[10]; r.tot+=n;
+    r.brand[c[2]]=(r.brand[c[2]]||0)+n;
+    var mk=c[2]+'|'+c[3]; r.model[mk]=(r.model[mk]||0)+n;
+    r.fuel[c[4]]=(r.fuel[c[4]]||0)+n; r.body[c[5]]=(r.body[c[5]]||0)+n;
+    r.fin[c[9]]=(r.fin[c[9]]||0)+n; if(c[9]===1) r.bfin[c[2]]=(r.bfin[c[2]]||0)+n;
+    r.cat[c[7]]=(r.cat[c[7]]||0)+n; r.supra[c[8]]=(r.supra[c[8]]||0)+n;
+    var sk=c[8]+'|'+c[2]; r.sb[sk]=(r.sb[sk]||0)+n;
+    var mc=mk+'|'+c[7]; r.mcat[mc]=(r.mcat[mc]||0)+n; var ms=mk+'|'+c[8]; r.msup[ms]=(r.msup[ms]||0)+n;
+  }
+  return r;
+}
+function monthly(segSel,fuelSel){
+  var sm=segMatch(segSel), fu=fuelSel==='all'?-1:+fuelSel, out=D.months.map(function(){return 0;});
+  D.cube.forEach(function(c){ if(sm(c[1],c[5])&&(fu<0||c[4]===fu)&&rowOk(c)) out[c[0]]+=c[10]; });
+  return out;
+}
+
+function render(){
+  var p=D.periods[+$('fPer').value], segSel=$('fSeg').value, fuelSel=$('fFuel').value;
+  var cur=aggregate(idxSet(p.ym),segSel,fuelSel);
+  var pyl=prevYm(p.ym), hasPrev=hasAll(pyl), prev=hasPrev?aggregate(idxSet(pyl),segSel,fuelSel):null;
+  var isMonth=p.ym.length===1, mPrev=null;
+  if(isMonth){ var mi=D.months.indexOf(p.ym[0]); if(mi>0) mPrev=aggregate(idxSet([D.months[mi-1]]),segSel,fuelSel); }
+  var segName=$('fSeg').selectedOptions[0].textContent;
+  $('cmpNote').textContent= hasPrev ? 'Compared with the same period of the previous year ('+(pyl.length===1?ymLabel(pyl[0]):ymLabel(pyl[0])+' – '+ymLabel(pyl[pyl.length-1]))+').' : 'No comparable previous-year data for this period (history starts in January 2023).';
+
+  // KPIs
+  var fi=D.fotonIdx, fot=(cur.brand[fi[0]]||0)+(cur.brand[fi[1]]||0);
+  var cn=0; for(var b in cur.brand) if(D.cnSet[D.brands[b]]) cn+=cur.brand[b];
+  var evI=D.fuels.indexOf('Electric'), ev=cur.fuel[evI]||0;
+  var k='';
+  k+=kpi($('fKind').value==='0'?'New vehicles':($('fKind').value==='1'?'Same-year used':'New + same-year used'),fmt(cur.tot),(hasPrev?delta(pct(cur.tot,prev.tot))+' vs. last year':'')+(mPrev?'<br>'+delta(pct(cur.tot,mPrev.tot))+' vs. previous month':''));
+  k+=kpi('Electric share',cur.tot?(ev/cur.tot*100).toLocaleString('en-GB',{maximumFractionDigits:1})+'%':'—',fmt(ev)+(ev===1?' electric vehicle':' electric vehicles'));
+  k+=kpi('Chinese brands',cur.tot?(cn/cur.tot*100).toLocaleString('en-GB',{maximumFractionDigits:1})+'%':'—',fmt(cn)+' vehicles');
+  k+=kpi('FOTON',fmt(fot),cur.tot?'share '+(fot/cur.tot*100).toLocaleString('en-GB',{maximumFractionDigits:2})+'%':'');
+  $('kpis').innerHTML=k;
+
+  renderTrend(segSel,fuelSel,p);
+  renderBrands(cur,prev);
+  renderModels(cur);
+  renderSegs(p,fuelSel,hasPrev,pyl);
+  renderBars('fuel',cur.fuel,D.fuels,cur.tot);
+  renderBars('cat',cur.cat,D.eucats,cur.tot);
+  renderFin(cur,prev);
+  renderSupra(cur,prev);
+  renderCN(cur,prev);
+  renderCty(p,segSel,fuelSel);
+  renderFoton(p,segSel);
+}
+function kpi(k,v,s){ return '<div class="pm-kpi"><div class="k">'+k+'</div><div class="v">'+v+'</div><div class="s">'+(s||'')+'</div></div>'; }
+
+function renderTrend(segSel,fuelSel,p){
+  var vals=monthly(segSel,fuelSel), svg=$('trend'), W=svg.clientWidth||600, H=190, pl=36, pr=6, pt=10, pb=26;
+  var max=Math.max.apply(null,vals)||1, step=niceStep(max), top=Math.ceil(max/step)*step;
+  var n=vals.length, bw=(W-pl-pr)/n, sel={}; p.ym.forEach(function(m){sel[m]=1;});
+  var h='';
+  for(var t=0;t<=top;t+=step){ var y=pt+(H-pt-pb)*(1-t/top); h+='<line class="grid" x1="'+pl+'" x2="'+(W-pr)+'" y1="'+y+'" y2="'+y+'"/><text x="'+(pl-5)+'" y="'+(y+3.5)+'" text-anchor="end">'+fmt(t)+'</text>'; }
+  vals.forEach(function(v,i){ var x=pl+i*bw, bh=(H-pt-pb)*(v/top), y=H-pb-bh, m=D.months[i];
+    var w=Math.max(1,bw-2), r=Math.min(4,w/2,bh);
+    h+='<g class="col" data-i="'+i+'"><rect class="hit" x="'+x+'" y="'+pt+'" width="'+bw+'" height="'+(H-pt-pb)+'"/>';
+    h+='<path class="b'+(sel[m]?' sel':'')+'" d="'+roundTop(x+1,y,w,bh,r)+'" style="fill:'+(sel[m]?'var(--series-1)':'#b9c8dc')+'"/></g>';
+    if(m.slice(4)==='01') h+='<text x="'+(x+1)+'" y="'+(H-8)+'">'+m.slice(0,4)+'</text>';
+  });
+  svg.setAttribute('viewBox','0 0 '+W+' '+H); svg.innerHTML=h;
+  $('trendSub').textContent='Registrations per month, January 2023 – '+ymLabel(D.months[D.months.length-1])+'. Selected period highlighted.';
+  Array.prototype.forEach.call(svg.querySelectorAll('g.col'),function(g){
+    var i=+g.getAttribute('data-i'); var show=function(e){ var pt=e.touches?e.touches[0]:e; tip(pt.clientX,pt.clientY,ymLabel(D.months[i])+': <b>'+fmt(vals[i])+'</b>'); };
+    g.addEventListener('mousemove',show); g.addEventListener('touchstart',show,{passive:true}); g.addEventListener('mouseleave',hideTip);
+  });
+}
+function roundTop(x,y,w,h,r){ if(h<=0) return ''; r=Math.max(0,r); return 'M'+x+','+(y+h)+'V'+(y+r)+'Q'+x+','+y+' '+(x+r)+','+y+'H'+(x+w-r)+'Q'+(x+w)+','+y+' '+(x+w)+','+(y+r)+'V'+(y+h)+'Z'; }
+function niceStep(max){ var raw=max/4, p=Math.pow(10,Math.floor(Math.log10(raw))), f=raw/p; return (f<=1?1:f<=2?2:f<=5?5:10)*p; }
+function tip(x,y,html){ var t=$('tip'); t.innerHTML=html; t.style.display='block'; t.style.left=Math.min(x+12,innerWidth-140)+'px'; t.style.top=(y-34)+'px'; }
+function hideTip(){ $('tip').style.display='none'; }
+document.addEventListener('touchstart',function(e){ if(!e.target.closest('g.col')) hideTip(); },{passive:true});
+
+var brLimit=15;
+function renderBrands(cur,prev){
+  var arr=Object.keys(cur.brand).map(function(b){return [+b,cur.brand[b]];}).sort(function(a,b){return b[1]-a[1];});
+  $('brSub').textContent=arr.length+' brands · market share and change vs. previous year';
+  if(!arr.length){ $('brands').innerHTML='<div class="empty">No registrations.</div>'; return; }
+  var max=arr[0][1], fi=D.fotonIdx, rows='';
+  var shown=arr.slice(0,brLimit), fRank=-1;
+  arr.forEach(function(a,i){ if(fi.indexOf(a[0])>=0&&i>=brLimit){ shown.push(a); fRank=i; } });
+  shown.forEach(function(a,j){ var b=a[0], i=arr.indexOf(a), name=D.brands[b], sh=a[1]/cur.tot*100;
+    var pv=prev?(prev.brand[b]||0):null, psh=prev&&prev.tot?pv/prev.tot*100:null;
+    var hi=fi.indexOf(b)>=0;
+    rows+='<tr class="'+(hi?'hi':'')+'"><td>'+(i+1)+'</td><td>'+esc(name)+(D.cnSet[name]?'<span class="tag cn">CN</span>':'')+'</td><td>'+fmt(a[1])+'</td><td><span class="sharebar" style="width:'+Math.max(2,a[1]/max*40)+'px"></span>'+sh.toLocaleString('en-GB',{maximumFractionDigits:1,minimumFractionDigits:1})+'%</td><td>'+(prev?(pv?delta(pct(a[1],pv)):'<span class="tag">new</span>'):'—')+'</td><td>'+(prev&&psh!==null?delta(sh-psh,' pp'):'—')+'</td></tr>';
+  });
+  var h='<table class="pm"><thead><tr><th>#</th><th>Brand</th><th>Units</th><th>Share</th><th>Δ units</th><th>Δ share</th></tr></thead><tbody>'+rows+'</tbody></table>';
+  if(arr.length>brLimit) h+='<button class="pm-more" id="brMore">'+(brLimit>15?'Show fewer':'Show all '+arr.length+' brands')+'</button>';
+  var bi=h.indexOf('<button'); $('brands').innerHTML=bi<0?'<div class="tblwrap">'+h+'</div>':'<div class="tblwrap">'+h.slice(0,bi)+'</div>'+h.slice(bi);
+  var bm=$('brMore'); if(bm) bm.onclick=function(){ brLimit=brLimit>15?15:9999; render(); };
+}
+function renderModels(cur){
+  var arr=Object.keys(cur.model).map(function(k){return [k,cur.model[k]];}).sort(function(a,b){return b[1]-a[1];}).slice(0,15);
+  if(!arr.length){ $('models').innerHTML='<div class="empty">No registrations.</div>'; return; }
+  var rows=arr.map(function(a,i){ var p=a[0].split('|'), br=D.brands[+p[0]], md=D.models[+p[1]], nm=md.indexOf(br.split(' ')[0])===0?md:br+' '+md;
+    var hi=D.fotonIdx.indexOf(+p[0])>=0;
+    return '<tr class="'+(hi?'hi':'')+'"><td>'+(i+1)+'</td><td>'+esc(nm)+'<div style="font-size:11px;color:var(--text-muted)">'+esc(mixOf(cur.mcat,a[0],D.eucats))+' · '+esc(mixOf(cur.msup,a[0],D.supras))+'</div></td><td>'+fmt(a[1])+'</td><td>'+(a[1]/cur.tot*100).toLocaleString('en-GB',{maximumFractionDigits:1})+'%</td></tr>'; }).join('');
+  $('models').innerHTML='<table class="pm"><thead><tr><th>#</th><th>Model · category · body</th><th>Units</th><th>Share</th></tr></thead><tbody>'+rows+'</tbody></table>';
+}
+function mixOf(obj,key,labels){ var arr=[]; for(var k in obj){ var p=k.split('|'); if(p[0]+'|'+p[1]===key) arr.push([labels[+p[2]],obj[k]]); } arr.sort(function(a,b){return b[1]-a[1];}); return arr.slice(0,2).map(function(a){return a[0]+(arr.length>1?' '+a[1]:'');}).join(', '); }
+function renderSupra(cur,prev){
+  var arr=Object.keys(cur.supra).map(function(k){return [+k,cur.supra[k]];}).sort(function(a,b){return b[1]-a[1];});
+  if(!arr.length){ $('supra').innerHTML='<div class="empty">No registrations.</div>'; return; }
+  var top=function(u){ var t=[]; for(var k in cur.sb){ var p=k.split('|'); if(+p[0]===u) t.push([D.brands[+p[1]],cur.sb[k]]); } t.sort(function(a,b){return b[1]-a[1];}); return t.slice(0,3).map(function(x){return esc(x[0])+' '+x[1];}).join(', '); };
+  var rows=arr.slice(0,supAll?999:15).map(function(a,i){ var pv=prev?(prev.supra[a[0]]||0):null;
+    return '<tr><td>'+(i+1)+'</td><td>'+esc(D.supras[a[0]])+'<div style="font-size:11px;color:var(--text-muted);white-space:normal">'+top(a[0])+'</div></td><td>'+fmt(a[1])+'</td><td>'+(a[1]/cur.tot*100).toLocaleString('en-GB',{maximumFractionDigits:1})+'%</td><td>'+(prev?(pv?delta(pct(a[1],pv)):'<span class="tag">new</span>'):'—')+'</td></tr>'; }).join('');
+  var h='<div class="tblwrap"><table class="pm"><thead><tr><th>#</th><th>Body type · brands</th><th>Units</th><th>Share</th><th>Δ</th></tr></thead><tbody>'+rows+'</tbody></table></div>';
+  if(arr.length>15) h+='<button class="pm-more" id="supMore">'+(supAll?'Show top 15':'Show all '+arr.length)+'</button>';
+  $('supra').innerHTML=h; var b=$('supMore'); if(b) b.onclick=function(){ supAll=!supAll; renderSupra(cur,prev); };
+}
+var supAll=false;
+function renderFin(cur,prev){
+  var L=cur.fin[1]||0, pL=prev?(prev.fin[1]||0):0;
+  var h='<div class="hbar"><span class="lbl"><b>Leasing share</b></span><span class="trk"><span class="fill" style="width:'+(cur.tot?L/cur.tot*100:0)+'%"></span></span><span class="val">'+(cur.tot?(L/cur.tot*100).toLocaleString('en-GB',{maximumFractionDigits:1}):'0')+'%</span></div>';
+  if(prev&&prev.tot) h+='<div class="pm-note">Previous year: '+(pL/prev.tot*100).toLocaleString('en-GB',{maximumFractionDigits:1})+'% · leasing '+delta(pct(L,pL))+' in units</div>';
+  D.fins.forEach(function(f,i){ var v=cur.fin[i]||0; h+='<div class="hbar"><span class="lbl">'+esc(f)+'</span><span class="trk"><span class="fill" style="width:'+(cur.tot?v/cur.tot*100:0)+'%"></span></span><span class="val">'+fmt(v)+'</span></div>'; });
+  var arr=Object.keys(cur.brand).map(function(b){return [+b,cur.brand[b],cur.bfin[b]||0];}).filter(function(a){return a[1]>=10;}).sort(function(a,b){return b[1]-a[1];}).slice(0,12);
+  if(arr.length){ h+='<div class="tblwrap" style="margin-top:8px"><table class="pm"><thead><tr><th>#</th><th>Brand (min. 10 units)</th><th>Total</th><th>Leasing</th><th>Leasing share</th></tr></thead><tbody>'+arr.map(function(a,i){ var hi=D.fotonIdx.indexOf(a[0])>=0; return '<tr class="'+(hi?'hi':'')+'"><td>'+(i+1)+'</td><td>'+esc(D.brands[a[0]])+'</td><td>'+fmt(a[1])+'</td><td>'+fmt(a[2])+'</td><td>'+(a[2]/a[1]*100).toLocaleString('en-GB',{maximumFractionDigits:0})+'%</td></tr>'; }).join('')+'</tbody></table></div>'; }
+  $('fin').innerHTML=h;
+}
+function renderSegs(p,fuelSel,hasPrev,pyl){
+  var cs=idxSet(p.ym), ps=hasPrev?idxSet(pyl):null, fu=fuelSel==='all'?-1:+fuelSel;
+  var c=D.seg.map(function(){return 0;}), q=D.seg.map(function(){return 0;}), pk=0, ppk=0;
+  D.cube.forEach(function(r){ if(fu>=0&&r[4]!==fu) return; if(!rowOk(r)) return; var v=r[10]; if(cs[r[0]]){c[r[1]]+=v; if(r[1]===0&&r[5]===D.pickupBody) pk+=v;} if(ps&&ps[r[0]]){q[r[1]]+=v; if(r[1]===0&&r[5]===D.pickupBody) ppk+=v;} });
+  var mot=0,pmot=0; MOTOR.forEach(function(i){mot+=c[i];pmot+=q[i];});
+  var row=function(l,v,pv,bold){ return '<tr'+(bold?' style="font-weight:700"':'')+'><td></td><td>'+l+'</td><td>'+fmt(v)+'</td><td>'+(hasPrev?fmt(pv):'—')+'</td><td>'+(hasPrev?delta(pct(v,pv)):'—')+'</td></tr>'; };
+  var h='<table class="pm seg-tbl"><thead><tr><th></th><th>Segment</th><th>Period</th><th>Previous year</th><th>Δ</th></tr></thead><tbody>';
+  h+=row('Commercial vehicles (N + M2/M3)',mot,pmot,true);
+  D.seg.forEach(function(s,i){ h+=row(esc(D.segLabel[s]),c[i],q[i]); if(i===0) h+=row('&nbsp;&nbsp;↳ of which pick-up',pk,ppk); if(i===6) h+='<tr><td colspan="5" style="text-align:left;font-size:11px;color:var(--text-muted);padding-top:10px">Trailers and semi-trailers</td></tr>'; });
+  $('segs').innerHTML=h+'</tbody></table>';
+  $('segSub').textContent='Registrations in the selected period, by official DGPCI category';
+}
+function renderBars(el,obj,labels,tot){
+  var arr=Object.keys(obj).map(function(k){return [labels[+k],obj[k]];}).filter(function(a){return a[1]>0;}).sort(function(a,b){return b[1]-a[1];});
+  if(!arr.length){ $(el).innerHTML='<div class="empty">No registrations.</div>'; return; }
+  var max=arr[0][1];
+  $(el).innerHTML=arr.map(function(a){ return '<div class="hbar"><span class="lbl">'+esc(a[0])+'</span><span class="trk"><span class="fill" style="width:'+(a[1]/max*100)+'%"></span></span><span class="val">'+fmt(a[1])+' <small style="color:var(--text-muted)">'+(a[1]/tot*100).toLocaleString('en-GB',{maximumFractionDigits:1})+'%</small></span></div>'; }).join('');
+}
+function renderCN(cur,prev){
+  var arr=Object.keys(cur.brand).filter(function(b){return D.cnSet[D.brands[b]];}).map(function(b){return [+b,cur.brand[b]];}).sort(function(a,b){return b[1]-a[1];});
+  var tot=arr.reduce(function(s,a){return s+a[1];},0), ptot=0;
+  if(prev) for(var b in prev.brand) if(D.cnSet[D.brands[b]]) ptot+=prev.brand[b];
+  $('cnSub').innerHTML=fmt(tot)+' vehicles'+(prev?' · '+delta(pct(tot,ptot))+' vs. previous year':'');
+  if(!arr.length){ $('cn').innerHTML='<div class="empty">No Chinese brand in the selected period and segment.</div>'; return; }
+  $('cn').innerHTML='<table class="pm"><thead><tr><th>#</th><th>Brand</th><th>Units</th><th>Segment share</th><th>Prev. year</th></tr></thead><tbody>'+arr.map(function(a,i){ var hi=D.fotonIdx.indexOf(a[0])>=0; return '<tr class="'+(hi?'hi':'')+'"><td>'+(i+1)+'</td><td>'+esc(D.brands[a[0]])+'</td><td>'+fmt(a[1])+'</td><td>'+(a[1]/cur.tot*100).toLocaleString('en-GB',{maximumFractionDigits:2})+'%</td><td>'+(prev?fmt(prev.brand[a[0]]||0):'—')+'</td></tr>'; }).join('')+'</tbody></table>';
+}
+var ctyAll=false;
+function renderCty(p,segSel,fuelSel){
+  // county cube has no fuel/body split: pick-up and fuel filters fall back to segment level
+  var cs=idxSet(p.ym), sm=segSel==='motor'?function(s){return s<=5;}:segSel==='pickup'?function(s){return s===0;}:function(s){return s===+segSel;};
+  var o={}, fo={}, tot=0, fi=D.fotonIdx;
+  D.cty.forEach(function(r){ if(!cs[r[0]]||!sm(r[1])||!kOk(r[4])) return; var v=r[5]; o[r[2]]=(o[r[2]]||0)+v; tot+=v; if(fi.indexOf(r[3])>=0) fo[r[2]]=(fo[r[2]]||0)+v; });
+  var arr=Object.keys(o).map(function(k){return [D.counties[+k],o[k],fo[k]||0];}).sort(function(a,b){return b[1]-a[1];});
+  if(!arr.length){ $('cty').innerHTML='<div class="empty">No registrations.</div>'; return; }
+  var max=arr[0][1], list=ctyAll?arr:arr.slice(0,12);
+  var h=(segSel==='pickup'||fuelSel!=='all'||$('fCat').value!=='all'||$('fSupra').value!=='all'||$('fFin').value!=='all')?'<div class="pm-note">The county breakdown is available at segment level only (without the fuel, pick-up, category, body type and financing filters).</div>':'';
+  h+=list.map(function(a){ return '<div class="hbar"><span class="lbl">'+esc(a[0])+(a[2]?' <span class="tag" style="background:#fff4e8;color:#b05a12">FOTON '+a[2]+'</span>':'')+'</span><span class="trk"><span class="fill" style="width:'+(a[1]/max*100)+'%"></span></span><span class="val">'+fmt(a[1])+' <small style="color:var(--text-muted)">'+(a[1]/tot*100).toLocaleString('en-GB',{maximumFractionDigits:1})+'%</small></span></div>'; }).join('');
+  h+='<button class="pm-more" id="ctyMore">'+(ctyAll?'Show top 12':'Show all '+arr.length+' counties')+'</button>';
+  $('cty').innerHTML=h; $('ctyMore').onclick=function(){ ctyAll=!ctyAll; renderCty(p,segSel,fuelSel); };
+}
+function renderFoton(p){
+  var set={}; p.ym.forEach(function(m){set[m]=1;});
+  var kv=$('fKind').value, kf=function(r){return kv==='all'||(kv==='0'?r.nou:!r.nou);};
+  var rows=D.foton.filter(function(r){return set[r.ym]&&kf(r);});
+  var allNew=D.foton.filter(kf);
+  var tot=rows.reduce(function(s,r){return s+r.n;},0), all=allNew.reduce(function(s,r){return s+r.n;},0);
+  var h='<h2>FOTON in the DGPCI statistics</h2><div class="sub">All segments · '+esc(D.periods[+$('fPer').value].label)+' · total since 2023: '+fmt(all)+' vehicles</div>';
+  if(!rows.length){ h+='<div class="empty">FOTON does not appear in the DGPCI statistics for this period. This does not necessarily mean there were no deliveries (some vehicles may still be awaiting registration).</div>'; $('fotonCard').innerHTML=h; return; }
+  h+='<div class="tblwrap"><table class="pm"><thead><tr><th></th><th>FOTON model</th><th>DGPCI name</th><th>Type</th><th>Month</th><th>Cat.</th><th>Body</th><th>Financing</th><th>Fuel</th><th>County</th><th>Units</th></tr></thead><tbody>'+
+    rows.sort(function(a,b){return a.ym<b.ym?1:-1;}).map(function(r){ var md=r.model||r.tip; var nm=md.indexOf(r.marca)===0?md:r.marca+' '+md; return '<tr><td></td><td><b>'+esc(r.fam||nm)+'</b></td><td>'+esc(nm+' ('+r.tip+')')+'</td><td>'+(r.nou?'New':'Used, first reg. '+esc(String(r.prima).slice(0,2)+'/'+String(r.prima).slice(-4)))+'</td><td>'+ymLabel(r.ym)+'</td><td>'+esc(r.cat)+'</td><td>'+esc(r.supra||'')+'</td><td>'+esc(r.fin||'')+'</td><td>'+esc(r.comb.charAt(0)+r.comb.slice(1).toLowerCase())+'</td><td>'+esc(r.judet)+'</td><td>'+r.n+'</td></tr>'; }).join('')+'</tbody></table></div>';
+  $('fotonCard').innerHTML=h;
+}
+window.addEventListener('resize',function(){ if(D) render(); });
+})();
+</script>
+</body>
+</html>

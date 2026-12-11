@@ -47,11 +47,13 @@ jobs:
           if [ "${{ inputs.backfill }}" = "true" ]; then ARGS="--backfill"; fi
           if [ -n "${{ inputs.force }}" ]; then ARGS="$ARGS --force ${{ inputs.force }}"; fi
           python dgpci/monthly.py $ARGS
+      - name: Versiunea în engleză (criptată, market/)
+        run: python market/build_en.py
       - name: Publicare în aplicație
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/dgpci.json service-worker.js dgpci/db dgpci/state.json
+          git add data/dgpci.json market/data.bin service-worker.js dgpci/db dgpci/state.json
           git add -A dgpci/incarcare
           if git diff --cached --quiet; then echo "Nimic nou de publicat."; exit 0; fi
           git commit -m "Piața DGPCI: date actualizate automat"

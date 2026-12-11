@@ -97,3 +97,10 @@ Aplicația PWA „Foton by Inter Cargo” (repo `florinx1/fotonagenti`) este fol
 - Serbia: `data/eu_rs.json` din `europa/rs/rs_data.py`, cu cifrele introduse manual din comunicatele trimestriale RZS (site-ul RZS blochează GitHub). La fiecare comunicat nou (aprox. martie, iunie, septembrie, decembrie) se adaugă trimestrul în `Q` și se rulează scriptul.
 - Polonia activată (dec. 2026): istoric CEPiK ian. 2023 – nov. 2026 verificat față de PZPM 2025 (camioane noi >3,5 t: CEPiK 27.828 vs PZPM 29.979, același top 5 mărci). Marca lipsă din CEPiK se deduce din model în `build_eu.py`. PZPM (www1.pzpm.org.pl, fișier lunar PZPM_SCiBUS_MM_YYYY.xlsx) e sursa de referință pentru verificare; nu e încă integrat automat.
 - Țări încă neactivate în `DISPON` (`europa.html`): Cehia (extrasul RSV pare să nu mai conțină înmatriculările din aprilie 2025 încoace – de verificat), Germania.
+
+## Versiunea în engleză, cu parolă (`market/`)
+- `market/index.html`: „Romanian Commercial Vehicle Market – Analysis”, aceeași analiză ca `piata.html`, în engleză, pentru parteneri externi (ex. FOTON China). Nu are legătură spre restul aplicației și nu apare în meniu. Link: `https://florinx1.github.io/fotonagenti/market/`.
+- Datele sunt criptate în `market/data.bin` (ECDH P-256 + AES-GCM), generat de `market/build_en.py` din `data/dgpci.json` (traduce etichetele; pasul rulează în `dgpci-lunar.yml`). Nu necesită secrete în GitHub.
+- Utilizatorii sunt în `market/keys.json` (doar hash-ul numelui + cheia împachetată cu parola). Adăugare: `python market/users.py add florin <utilizator_nou>` (cere parola lui `florin`). Ștergere: `python market/users.py remove <utilizator>`. Parolele nu se pun niciodată în repo.
+- Dacă modifici `piata.html`, fă aceeași modificare și în `market/index.html`. Etichetele noi din DGPCI se traduc în dicționarele din `build_en.py`.
+- Google (Apps Script, Drive) e blocat în China, de aceea pagina nu folosește Google.
