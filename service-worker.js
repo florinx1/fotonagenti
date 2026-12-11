@@ -1,4 +1,4 @@
-var CACHE_NAME = "foton-agenti-v70";
+var CACHE_NAME = "foton-agenti-v71";
 var APP_SHELL = [
   "./",
   "./index.html",

@@ -99,7 +99,7 @@ Aplicația PWA „Foton by Inter Cargo” (repo `florinx1/fotonagenti`) este fol
 - Țări încă neactivate în `DISPON` (`europa.html`): Cehia (extrasul RSV pare să nu mai conțină înmatriculările din aprilie 2025 încoace – de verificat), Germania.
 
 ## Versiunea în engleză, cu parolă (`market/`)
-- `market/index.html`: „Romanian Commercial Vehicle Market – Analysis”, aceeași analiză ca `piata.html`, în engleză, pentru parteneri externi (ex. FOTON China). Nu are legătură spre restul aplicației și nu apare în meniu. Link: `https://florinx1.github.io/fotonagenti/market/`.
+- `market/index.html`: „Market Intelligence” (Romanian Commercial Vehicle Market), aceeași analiză ca `piata.html`, în engleză, pentru parteneri externi (ex. FOTON China). Nu are legătură spre restul aplicației și nu apare în meniu. Link: `https://florinx1.github.io/fotonagenti/market/`.
 - Datele sunt criptate în `market/data.bin` (ECDH P-256 + AES-GCM), generat de `market/build_en.py` din `data/dgpci.json` (traduce etichetele; pasul rulează în `dgpci-lunar.yml`). Nu necesită secrete în GitHub.
 - Utilizatorii sunt în `market/keys.json` (doar hash-ul numelui + cheia împachetată cu parola). Adăugare: `python market/users.py add florin <utilizator_nou>` (cere parola lui `florin`). Ștergere: `python market/users.py remove <utilizator>`. Parolele nu se pun niciodată în repo.
 - Dacă modifici `piata.html`, fă aceeași modificare și în `market/index.html`. Etichetele noi din DGPCI se traduc în dicționarele din `build_en.py`.

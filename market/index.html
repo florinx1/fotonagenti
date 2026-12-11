@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<title>Romanian Commercial Vehicle Market – Analysis</title>
+<title>Market Intelligence – Romanian Commercial Vehicle Market</title>
 <meta name="robots" content="noindex,nofollow" />
 <meta name="theme-color" content="#1F3864" />
 <meta name="mobile-web-app-capable" content="yes" />
@@ -74,8 +74,8 @@
 <header class="app-header">
   
   <div class="app-header-text">
-    <div class="app-header-title">Romanian Commercial Vehicle Market – Analysis</div>
-    <div class="app-header-sub" id="hdrSub" style="display:block;opacity:.8">New registrations · source DGPCI</div>
+    <div class="app-header-title">Market Intelligence</div>
+    <div class="app-header-sub" id="hdrSub" style="display:block;opacity:.8">Romanian commercial vehicle market · source DGPCI</div>
   </div>
   <div class="app-header-brands" aria-hidden="true">
     <img src="../icons/brand/foton.png" alt="Foton" class="brand-badge" />
@@ -222,7 +222,7 @@ function init(data){
   refreshOpts();
   ['fPer','fFuel','fKind','fCat','fSupra','fFin'].forEach(function(id){ $(id).addEventListener('change',render); });
   $('fSeg').addEventListener('change',function(){ refreshOpts(); render(); });
-  $('hdrSub').textContent='Commercial vehicles · DGPCI · data up to '+MONF[lm-1]+' '+ly;
+  $('hdrSub').textContent='Romanian commercial vehicle market · DGPCI · data up to '+MONF[lm-1]+' '+ly;
   $('meta').innerHTML='Source: '+esc(D.meta.source)+'. '+esc(D.meta.note)+' Updated: '+esc(D.meta.generated)+'.';
   $('loading').hidden=true; $('app').hidden=false;
   render();
