@@ -15,7 +15,7 @@
   .cover h1{margin:0;font-weight:400;font-size:30px;letter-spacing:.2px;color:var(--ink)}
   .cover p{margin:8px 0 0;font-size:13px;letter-spacing:.6px;color:var(--muted);text-transform:uppercase}
   .tabs{display:flex;gap:28px;max-width:1040px;margin:0 auto;padding:0 24px;border-bottom:1px solid var(--line)}
-  .tab{background:none;border:0;border-bottom:3px solid transparent;padding:14px 0 11px;font:inherit;font-size:13px;letter-spacing:.4px;text-transform:uppercase;color:var(--muted);cursor:pointer}
+  .tab{white-space:nowrap;background:none;border:0;border-bottom:3px solid transparent;padding:14px 0 11px;font:inherit;font-size:13px;letter-spacing:.4px;text-transform:uppercase;color:var(--muted);cursor:pointer}
   .tab.active{color:var(--dawn);border-bottom-color:var(--dawn);font-weight:700}
   main{max-width:1040px;margin:0 auto;padding:22px 24px 40px}
   .toolbar{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:26px}
@@ -64,6 +64,7 @@
   footer.brand img.tc{height:42px}footer.brand img.em{height:40px}
   footer.brand .addr{font-size:11px;color:var(--muted);text-align:right;line-height:1.5}
   @media screen and (max-width:720px){
+    .tabs{gap:16px;overflow-x:auto}
     .cover .logo-icg{height:34px}.cover .logo-foton{height:28px}.cover h1{font-size:23px}
     .grid{grid-template-columns:1fr}.grid label{border-bottom:0;padding-bottom:4px}
     table,tbody,tr,td{display:block;border:0}thead{display:none}table{border:0}
@@ -109,8 +110,9 @@
   <div class="ttl"><h1 id="hTitle">Formular de feedback – training</h1><p id="hSub">Inter Cargo Grup S.R.L. · Aftersales &amp; Parts</p></div>
 </header>
 <nav class="tabs">
-  <button class="tab active" data-view="ro">1. Completare (RO)</button>
-  <button class="tab" data-view="en">2. Versiunea în engleză (EN)</button>
+  <a id="backApp" href="../" class="tab" style="display:none;text-decoration:none;margin-right:auto">← Meniu</a>
+  <button class="tab active" data-view="ro">1. Completare RO</button>
+  <button class="tab" data-view="en">2. Versiune EN</button>
 </nav>
 <main>
   <!-- ROMANIAN FORM -->
@@ -439,6 +441,7 @@ document.getElementById("btnTranslate").onclick = async ()=>{
 
 window.addEventListener("afterprint", ()=>document.querySelectorAll(".view").forEach(x=>x.classList.remove("printing")));
 load(); renderRo();
+try{ if(matchMedia('(display-mode: standalone)').matches || (document.referrer||'').indexOf(new URL('../',location.href).href)===0 && (document.referrer||'').indexOf('/feedback/')<0) document.getElementById('backApp').style.display=''; }catch(e){}
 </script>
 </body>
 </html>
