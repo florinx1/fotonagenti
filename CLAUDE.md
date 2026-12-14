@@ -104,3 +104,9 @@ Aplicația PWA „Foton by Inter Cargo” (repo `florinx1/fotonagenti`) este fol
 - Utilizatorii sunt în `market/keys.json` (doar hash-ul numelui + cheia împachetată cu parola). Adăugare: `python market/users.py add florin <utilizator_nou>` (cere parola lui `florin`). Ștergere: `python market/users.py remove <utilizator>`. Parolele nu se pun niciodată în repo.
 - Dacă modifici `piata.html`, fă aceeași modificare și în `market/index.html`. Etichetele noi din DGPCI se traduc în dicționarele din `build_en.py`.
 - Google (Apps Script, Drive) e blocat în China, de aceea pagina nu folosește Google.
+
+## Formular feedback training (`feedback/`)
+- `feedback/index.html`: formular de feedback pentru cursurile FOTON (Germania, Polonia etc.), de sine stătător, fără legătură în meniu. Link: `https://florinx1.github.io/fotonagenti/feedback/`.
+- Colegul completează în română; răspunsurile stau în browser (localStorage) și se exportă ca fișier `.json`. Florin încarcă fișierul, generează versiunea în engleză (traducere automată MyMemory, editabilă) și o tipărește ca PDF pentru organizatori. Are scor pe secțiuni și scor general (media mediilor, N/A exclus).
+- Stil: business plan-ul FOTON HDT (Arial, numere de secțiune 01–09, tabele cu antet #558ED5), sigla FOTON neagră. Logourile (Inter Cargo, FOTON, FOTON Total Care, Easy Move) sunt base64 în fișier. Subsolul cu logouri apare pe fiecare pagină la tipărire.
+- Nu trimite nimic pe server; nu are backend.
