@@ -3712,13 +3712,15 @@ function pfBuild(r,o){let p={};try{p=JSON.parse(r.payload||'{}')}catch(e){}const
  const d=[['Stare',PF_STARE[o.stare]||PF_STARE.nou]];if(o.stare==='sh'&&o.km)d.push(['Kilometraj',o.km]);if(M&&M.ds)d.push(['Versiune',M.ds]);
  const re=/^(Motor|Tip motor|Capacitate cilindrică|Putere|Cuplu|Transmisie|Tracțiune|Baterie|Autonomie|Masă totală|Sarcină utilă|Configurație locuri|Locuri|Omologare|Volum|Spațiu de (marfă|încărcare))/;
  if(M)(M.spec||[]).forEach(g=>(g[1]||[]).forEach(([k,v])=>{if(re.test(k)&&d.length<11)d.push([k,v])}));
- d.push(['Culoare exterior',p.color||r.culoare||'']);
+ const cu=(o.culori||[]).filter(x=>x[1]>0);if(cu.length>1)d.push(['Culori exterior',cu.map(x=>x[1]+' × '+x[0]).join('; ')]);else d.push(['Culoare exterior',(cu[0]&&cu[0][0])||p.color||r.culoare||'']);
  if(p.intC){const it=((M&&M.ints)||[]).find(x=>x[0]===p.intC);d.push(['Interior',p.intC+(it&&it[3]?' – '+it[3]:'')])}
  d.push(['Serie șasiu (VIN)',(!o.faraSerie&&r.vin)||'Se comunică după alocare']);d.push(['Garanție',f.dGar||(M&&M.gar)||'']);if(r.termen)d.push(['Termen de livrare',r.termen]);
  const linii=[{n:M?M.name:r.model,q:1,p:+r.pretFinal||0,d:d.filter(x=>x[1])}];
  Object.keys(p.acc||{}).forEach(c=>{const a=tek(c);linii.push({n:'Accesoriu '+(a?a.n:c),q:1,p:num(p.acc[c])})});
  (p.opts||[]).filter(x=>x.n||num(x.p)).forEach(x=>linii.push({n:x.n||'Opțional',q:1,p:num(x.p)}));
  return{brand:B.brand==='cavan'?'cavan':'foton',cump:o.cump,fin:o.fin,linii}}
+/* culorile pe unități de pe ultima proformă („2 × Alb; 1 × Roșu”), la reemitere/modificare */
+function pfCuloriDin(P){const d=(P&&P.linii&&P.linii[0]&&P.linii[0].d)||[];const x=d.find(y=>y[0]==='Culori exterior');if(x)return String(x[1]).split(';').map(s=>{const m=s.trim().match(/^(\d+)\s*×\s*(.+)$/);return m?[m[2].trim(),+m[1]]:null}).filter(Boolean);const y=d.find(z=>z[0]==='Culoare exterior');return y&&y[1]?[[y[1],(P&&P.cant)||1]]:[]}
 const PF_STARE={bn:'Bun nou',nou:'Bun nou, neînmatriculat',inm:'Bun nou, înmatriculat',sh:'Vehicul second hand'};
 /* starea și kilometrajul de pe ultima proformă a ofertei (la reemitere) */
 function pfStareDin(P){const d=(P&&P.linii&&P.linii[0]&&P.linii[0].d)||[];const s=(d.find(x=>x[0]==='Stare')||[])[1]||'',k=(d.find(x=>x[0]==='Kilometraj')||[])[1]||'';
@@ -3740,6 +3742,7 @@ function pfForm(t){const r=DET,last=pfData(pfCur(r));let p={};try{p=JSON.parse(r
   '<p class="hint" style="margin:4px 0 0">Proforma se face din oferta '+esc(r.nr)+': vehiculul, opționalele și prețul final de <b>'+eur(+r.pretFinal||0)+'</b> fără TVA.'+(t==='pfmod'?'':' Primește automat număr în seria ICG-PF.')+(t==='pfre'&&r.proformaNr?' Proforma '+esc(r.proformaNr)+' rămâne în arhivă cu starea „Înlocuită”.':'')+'</p>'+
   '<label style="margin-top:12px">Tip proformă</label>'+chip('pfTip',[['direct','Clientul','plată directă, cu avans',tip==='direct'],['leasing','Leasing','plătește firma de leasing',tip==='leasing'],['rezervare','Rezervare','sumă de rezervare, în lei',tip==='rezervare']])+
   '<div class="grid2" style="margin-top:10px"><div><label class="req">Număr de unități</label><input id="pfQ" inputmode="numeric" value="'+esc(last&&last.cant||1)+'"></div><div class="hint" id="pfQh" style="align-self:end"></div></div>'+
+  '<div id="pfColW" class="hide"><label class="req" style="margin-top:10px">Culorile unităților</label><div class="hint" style="margin-bottom:6px">Scrie câte unități sunt din fiecare culoare. Pe proformă apare, de ex., „2 × Alb; 1 × Roșu”.</div><div id="pfCol"></div><div class="hint" id="pfColH"></div></div>'+
   '<div id="pfAvW"><label style="margin-top:10px">Avansul cerut</label>'+chip('pfAvM',[['pct','Procent','din totalul cu TVA',avm==='pct'],['suma','Sumă','cu TVA, în moneda proformei',avm==='suma']])+
   '<div class="grid2" style="margin-top:8px"><div><label class="req" id="pfAvL">'+(avm==='suma'?'Suma avansului (cu TVA)':'Procent avans (%)')+'</label><input id="pfAv" inputmode="decimal" value="'+esc(avm==='suma'?fm(lastD.avans):String(avPct).replace('.',','))+'"></div><div class="hint" id="pfAvH" style="align-self:end"></div></div></div>'+
   '<label style="margin-top:10px">Starea vehiculului</label>'+chip('pfSt',[['bn','Bun nou','',pst.st==='bn'],['nou','Bun nou','neînmatriculat',pst.st==='nou'],['inm','Bun nou','înmatriculat',pst.st==='inm'],['sh','Second hand','vehicul rulat',pst.st==='sh']])+
@@ -3763,6 +3766,16 @@ function pfForm(t){const r=DET,last=pfData(pfCur(r));let p={};try{p=JSON.parse(r
  /* la modificare: cursul de pe proforma existentă rămâne, ca text scris de mână (se poate schimba) */
  if(t==='pfmod'&&last&&last.moneda==='RON'&&last.curs&&last.tip!=='rezervare'){$('pfCb').value='manual';$('pfCurs').value=String(last.curs).replace('.',',');$('pfCm').textContent='Cursul de pe proforma existentă.'}
  const cantV=()=>{const q=parseInt(String($('pfQ').value).replace(/\D/g,''),10);return q>0?q:0};
+ /* culori pe unități: doar la mai multe unități și dacă modelul are mai multe culori */
+ const PB=MODELS.find(m=>m.id===p.model)||{},PM=PB.id?eff(PB,p.vid):null,CL=((PM&&PM.colors)||[]).filter(x=>x&&x[0]),oc=p.color||r.culoare||'';
+ const COLQ={};CL.forEach(x=>COLQ[x[0]]=0);(()=>{const L=pfCuloriDin(last).filter(x=>x[0] in COLQ);if(L.length)L.forEach(([n,q])=>COLQ[n]=q);else if(oc in COLQ)COLQ[oc]=cantV()||1;else if(CL.length)COLQ[CL[0][0]]=cantV()||1})();
+ const colOn=()=>cantV()>1&&CL.length>1,colSum=()=>Object.values(COLQ).reduce((a,b)=>a+(+b||0),0);
+ const colHint=()=>{const q=cantV(),s=colSum();$('pfColH').style.color=s===q?'var(--ok)':'var(--acc)';$('pfColH').textContent=s===q?'✓ Toate cele '+q+' unități au culoare.':'Ai împărțit '+s+' din '+q+' unități.'};
+ const colDraw=()=>{$('pfColW').classList.toggle('hide',!colOn());if(!colOn())return;
+  $('pfCol').innerHTML=CL.map(([n,h],i)=>'<div style="display:flex;align-items:center;gap:10px;margin:4px 0"><span style="width:22px;height:22px;border-radius:50%;border:1px solid #c9ced6;flex:none;background:'+esc(h||'#fff')+'"></span><span style="flex:1">'+esc(n)+(n===oc?' <span class="hint">(din ofertă)</span>':'')+'</span><input data-ci="'+i+'" inputmode="numeric" style="width:70px;text-align:center" value="'+(COLQ[n]||'')+'" placeholder="0"></div>').join('');
+  document.querySelectorAll('#pfCol input').forEach(x=>x.oninput=()=>{COLQ[CL[+x.dataset.ci][0]]=parseInt(String(x.value).replace(/\D/g,''),10)||0;colHint()});colHint()};
+ /* dacă toate unitățile au aceeași culoare, la schimbarea numărului de unități se ajustează singur */
+ const colCant=()=>{const nz=Object.keys(COLQ).filter(k=>COLQ[k]>0);if(nz.length<=1){const k=nz[0]||(oc in COLQ?oc:CL[0]&&CL[0][0]);if(k)COLQ[k]=cantV()||1}colDraw()};
  const unit=()=>{let p={};try{p=JSON.parse(r.payload||'{}')}catch(e){}return ((+r.pretFinal||0)+Object.values(p.acc||{}).reduce((s,x)=>s+num(x),0)+(p.opts||[]).reduce((s,x)=>s+num(x.p),0))*(1+VAT)};
  const avUpd=()=>{const q=cantV()||1,tot=unit()*q,v=num($('pfAv').value),cur=mon==='RON'?'(în lei, la cursul ales)':'EUR';
   $('pfQh').textContent=q>1?q+' × '+eur(unit())+' = '+eur(tot)+' cu TVA'+(mon==='RON'?' (în euro)':''):'';
@@ -3777,9 +3790,9 @@ function pfForm(t){const r=DET,last=pfData(pfCur(r));let p={};try{p=JSON.parse(r
  document.querySelectorAll('#pfSer button').forEach(b=>b.onclick=()=>{ser=b.dataset.t;document.querySelectorAll('#pfSer button').forEach(x=>x.classList.toggle('on',x===b));serUpd()});
  document.querySelectorAll('#pfSt button').forEach(b=>b.onclick=()=>{vst=b.dataset.t;document.querySelectorAll('#pfSt button').forEach(x=>x.classList.toggle('on',x===b));$('pfKmW').classList.toggle('hide',vst!=='sh')});
  document.querySelectorAll('#pfAvM button').forEach(b=>b.onclick=()=>{if(avm===b.dataset.t)return;avm=b.dataset.t;document.querySelectorAll('#pfAvM button').forEach(x=>x.classList.toggle('on',x===b));$('pfAv').value=avm==='pct'?String(+r.avansPct||20):'';avUpd()});
- $('pfAv').oninput=avUpd;$('pfQ').oninput=()=>{avUpd();serUpd()};
+ $('pfAv').oninput=avUpd;$('pfQ').oninput=()=>{avUpd();serUpd();colCant()};
  document.querySelectorAll('#pfMon button').forEach(b=>b.onclick=()=>{mon=b.dataset.t;document.querySelectorAll('#pfMon button').forEach(x=>x.classList.toggle('on',x===b));upd()});
- upd();serUpd();
+ upd();serUpd();colDraw();
  /* firma aleasă din listă: datele se pun în câmpuri (se pot corecta); dacă lipsește adresa, se ia din ANAF */
  $('pfL').onchange=()=>{const k=$('pfL').value;$('pfLn').classList.toggle('hide',k==='');$('pfLm').textContent='';
   if(k==='new'){['pfLc','pfLn1','pfLr','pfLad'].forEach(id=>$(id).value='');return}if(k==='')return;
@@ -3797,7 +3810,8 @@ function pfForm(t){const r=DET,last=pfData(pfCur(r));let p={};try{p=JSON.parse(r
    if(!fin||!fin.nume||!fin.cui||!fin.adr){m.textContent='Alege firma de leasing sau completează denumirea, CUI-ul și adresa ei.';return}}
   let km='';if(vst==='sh'){const k=Math.round(num(v('pfKm')));if(!(k>0)){m.textContent='Scrie kilometrii parcurși de vehiculul second hand.';return}km=k.toLocaleString('ro-RO')+' km'}
   const cant=cantV();if(!(cant>=1&&cant<=50)){m.textContent='Scrie numărul de unități (între 1 și 50).';return}
-  const d={tip,cant,pf:pfBuild(r,{cump,fin,stare:vst,km,faraSerie:(tip==='leasing'&&ser==='fara')||cant>1})};
+  let culori=null;if(colOn()){if(colSum()!==cant){m.textContent='Împarte toate cele '+cant+' unități pe culori (acum sunt '+colSum()+').';return}culori=CL.map(x=>[x[0],COLQ[x[0]]||0]).filter(x=>x[1]>0)}
+  const d={tip,cant,pf:pfBuild(r,{cump,fin,stare:vst,km,culori,faraSerie:(tip==='leasing'&&ser==='fara')||cant>1})};
   if(tip==='direct'){d.avansMod=avm;const av=num(v('pfAv'));if(avm==='pct'){if(!(av>0&&av<=100)){m.textContent='Procentul de avans trebuie să fie între 1 și 100.';return}d.avansVal=av}
    else{if(!(av>0)){m.textContent='Scrie suma avansului, cu TVA.';return}d.avansVal=av}}
   if(tip==='rezervare'){d.moneda='RON';d.suma=num(v('pfSum'));if(!(d.suma>0)){m.textContent='Scrie suma de rezervare, în lei, cu TVA.';return}}
