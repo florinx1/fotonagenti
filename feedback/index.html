@@ -19,8 +19,8 @@
   .tab.active{color:var(--dawn);border-bottom-color:var(--dawn);font-weight:700}
   main{max-width:1040px;margin:0 auto;padding:22px 24px 40px}
   .toolbar{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:26px}
-  button.btn{border:1px solid var(--dawn);background:#fff;color:var(--dawn);padding:8px 14px;border-radius:2px;font:inherit;font-size:13px;cursor:pointer}
-  button.btn:hover{background:var(--pale2)}
+  .btn{border:1px solid var(--dawn);background:#fff;color:var(--dawn);padding:8px 14px;border-radius:2px;font:inherit;font-size:13px;cursor:pointer}
+  .btn:hover{background:var(--pale2)}
   button.primary{background:var(--dawn);color:#fff}button.primary:hover{background:#0b2a7a}
   .card{margin:0 0 34px}
   .card h2{display:flex;align-items:baseline;gap:14px;margin:0 0 14px;padding-bottom:8px;border-bottom:1px solid var(--ink);font-size:17px;font-weight:400;color:var(--ink)}
@@ -65,6 +65,7 @@
   footer.brand .addr{font-size:11px;color:var(--muted);text-align:right;line-height:1.5}
   @media screen and (max-width:720px){
     .tabs{gap:16px;overflow-x:auto}
+    #view-arh td[data-l]::before{content:attr(data-l) ": ";color:var(--muted);font-size:12px}
     .cover .logo-icg{height:34px}.cover .logo-foton{height:28px}.cover h1{font-size:23px}
     .grid{grid-template-columns:1fr}.grid label{border-bottom:0;padding-bottom:4px}
     table,tbody,tr,td{display:block;border:0}thead{display:none}table{border:0}
@@ -113,21 +114,23 @@
   <a id="backApp" href="../" class="tab" style="display:none;text-decoration:none;margin-right:auto">← Meniu</a>
   <button class="tab active" data-view="ro">1. Completare RO</button>
   <button class="tab" data-view="en">2. Versiune EN</button>
+  <button class="tab" data-view="arh" id="tabArh" style="display:none">3. Arhivă</button>
 </nav>
 <main>
   <!-- ROMANIAN FORM -->
   <section id="view-ro" class="view">
     <div class="toolbar">
-      <button class="btn primary" id="btnToEn">Generează versiunea în engleză →</button>
-      <button class="btn" id="btnSave">Salvează răspunsurile (fișier)</button>
-      <button class="btn" id="btnLoad">Încarcă răspunsuri</button>
+      <button class="btn primary" id="btnSend">Trimite răspunsurile</button>
       <button class="btn" id="btnPrintRo">Tipărește / PDF (RO)</button>
-      <button class="btn" id="btnReset">Golește formularul</button>
+      <button class="btn" id="btnSave">Salvează ca fișier</button>
+      <button class="btn" id="btnLoad">Încarcă din fișier</button>
+      <button class="btn" id="btnReset">Formular nou</button>
+      <span class="status" id="sendStatus"></span>
       <input type="file" id="fileIn" accept=".json,application/json" hidden>
     </div>
     <div class="card">
       <h2><span class="num">00</span>Cum se completează</h2>
-      <div class="intro"><p>Completează formularul la finalul cursului. Apoi apasă <b>Salvează răspunsurile</b> și trimite fișierul primit lui Florin Loghin. Poți trimite și varianta PDF (<b>Tipărește / PDF</b>). Răspunsurile se păstrează în browser și dacă închizi pagina.</p>
+      <div class="intro"><p>Completează formularul la finalul cursului și apasă <b>Trimite răspunsurile</b>. Răspunsurile ajung direct la departamentul Aftersales (Florin Loghin). Dacă vrei să corectezi ceva după trimitere, modifici și apeși din nou <b>Trimite</b>: se actualizează același răspuns. Până la trimitere, ce ai completat rămâne salvat în browser, chiar dacă închizi pagina.</p>
       <div class="scale" id="scaleRo"></div></div>
     </div>
     <div id="formRo"></div>
@@ -138,13 +141,25 @@
     <div class="toolbar">
       <button class="btn primary" id="btnTranslate">Traduce automat răspunsurile scrise</button>
       <button class="btn" id="btnPrintEn">Tipărește / PDF (EN)</button>
-      <button class="btn" id="btnSave2">Salvează răspunsurile (fișier)</button>
+      <button class="btn" id="btnSave2">Salvează ca fișier</button>
       <span class="status" id="trStatus"></span>
     </div>
     <div class="card screen-only">
       <p class="note" style="margin:0">Notele și întrebările apar automat în engleză. Răspunsurile scrise de participant se traduc cu butonul de mai sus (traducere automată online, MyMemory). Verifică fiecare traducere și corecteaz-o direct în casetă înainte de PDF. Fără internet, scrie traducerea manual.</p>
     </div>
     <div id="formEn"></div>
+  </section>
+
+  <!-- ARCHIVE (admin) -->
+  <section id="view-arh" class="view" style="display:none">
+    <div class="toolbar">
+      <button class="btn primary" id="btnArhRefresh">Reîncarcă arhiva</button>
+      <a class="btn" id="arhSheet" target="_blank" rel="noopener" style="display:none;text-decoration:none">Deschide Google Sheet</a>
+      <button class="btn" id="btnArhKey">Schimbă cheia</button>
+      <span class="status" id="arhStatus"></span>
+    </div>
+    <div class="card"><h2><span class="num">01</span>Medii pe cursuri</h2><div id="arhCourses"><p class="note">—</p></div></div>
+    <div class="card"><h2><span class="num">02</span>Toate răspunsurile</h2><div id="arhList"><p class="note">—</p></div></div>
   </section>
 </main>
 </td></tr></tbody><tfoot><tr><td><div class="fspace"></div></td></tr></tfoot></table>
@@ -359,13 +374,14 @@ function show(v){
   document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("active", t.dataset.view===v));
   document.getElementById("view-ro").style.display = v==="ro"?"":"none";
   document.getElementById("view-en").style.display = v==="en"?"":"none";
-  document.documentElement.lang = v;
-  document.getElementById("hTitle").textContent = v==="ro" ? "Formular de feedback – training" : "Training feedback form";
+  document.getElementById("view-arh").style.display = v==="arh"?"":"none";
+  document.documentElement.lang = v==="en"?"en":"ro";
+  document.getElementById("hTitle").textContent = v==="en" ? "Training feedback form" : "Formular de feedback – training";
   if(v==="en") renderEn();
+  if(v==="arh") loadArchive();
   window.scrollTo(0,0);
 }
 document.querySelectorAll(".tab").forEach(t=>t.onclick=()=>show(t.dataset.view));
-document.getElementById("btnToEn").onclick = ()=>show("en");
 
 function printView(v){
   show(v);
@@ -374,7 +390,7 @@ function printView(v){
   setTimeout(()=>window.print(), 50);
 }
 document.getElementById("btnPrintRo").onclick = ()=>printView("ro");
-document.getElementById("btnPrintEn").onclick = ()=>printView("en");
+document.getElementById("btnPrintEn").onclick = ()=>{ saveEnRemote(); printView("en"); };
 
 function download(){
   const name = (S.f.name||"participant").trim().replace(/[^\p{L}\p{N} _-]/gu,"").replace(/\s+/g,"_") || "participant";
@@ -393,9 +409,87 @@ document.getElementById("fileIn").onchange = e=>{
   rd.readAsText(f); e.target.value = "";
 };
 document.getElementById("btnReset").onclick = ()=>{
-  if(!confirm("Ștergi toate răspunsurile din formular?")) return;
-  S = {f:{},r:{},o:{},en:{}}; save(); renderRo();
+  if(!confirm("Începi un formular nou? Ce e completat acum se șterge din pagină (răspunsurile deja trimise rămân în arhivă).")) return;
+  S = {f:{},r:{},o:{},en:{}}; save(); renderRo(); setSend("");
 };
+
+
+// ---- trimitere și arhivă (Google Apps Script) ----
+const FEEDBACK_API = ""; // URL-ul /exec al proiectului Apps Script „Feedback training”
+const KEY_STORE = "icg-feedback-admin";
+function adminKey(){ try{ return localStorage.getItem(KEY_STORE)||""; }catch(e){ return ""; } }
+function setAdminKey(k){ try{ if(k) localStorage.setItem(KEY_STORE,k); else localStorage.removeItem(KEY_STORE); }catch(e){} }
+function newId(){ try{ return crypto.randomUUID(); }catch(e){ return Date.now().toString(36)+Math.random().toString(36).slice(2,10); } }
+function setSend(t, cls){ const el=document.getElementById("sendStatus"); el.className="status "+(cls||""); el.textContent=t; }
+async function api(method, params, body){
+  if(!FEEDBACK_API) throw new Error("Trimiterea nu este încă activată. Salvează ca fișier și trimite-l lui Florin Loghin.");
+  let r;
+  if(method==="GET"){ r = await fetch(FEEDBACK_API + "?" + new URLSearchParams(params)); }
+  else { r = await fetch(FEEDBACK_API, {method:"POST", headers:{"Content-Type":"text/plain;charset=utf-8"}, body:JSON.stringify(body)}); }
+  if(!r.ok) throw new Error("Serverul a răspuns cu eroarea " + r.status + ".");
+  const j = await r.json(); if(!j.ok) throw new Error(j.error||"Eroare necunoscută."); return j;
+}
+function scorePayload(){
+  const sc = computeScore();
+  return {overall: sc.overall===null?null:Math.round(sc.overall*100)/100, pct: sc.overall===null?"":Math.round(sc.overall/5*100)+"%",
+    verdict: sc.verdict?sc.verdict[1]:"", secs: sc.secs.map(x=>x.avg===null?null:Math.round(x.avg*100)/100), rated: sc.rated, total: sc.total};
+}
+document.getElementById("btnSend").onclick = async ()=>{
+  if(!String(S.f.name||"").trim()){ alert("Completează numele participantului (secțiunea 01)."); document.getElementById("f_name").focus(); return; }
+  if(!String(S.f.title||"").trim()){ alert("Completează denumirea cursului (secțiunea 01)."); document.getElementById("f_title").focus(); return; }
+  const sc = computeScore();
+  if(sc.rated < sc.total && !confirm("Ai notat " + sc.rated + " din " + sc.total + " criterii. Trimiți așa?")) return;
+  if(!S.id){ S.id = newId(); save(); }
+  const btn = document.getElementById("btnSend"); btn.disabled = true; setSend("Se trimite…");
+  try{
+    const j = await api("POST", null, {action:"submit", data:S, score:scorePayload()});
+    S.sentAt = new Date().toISOString(); save();
+    setSend(j.updated ? "Răspunsul a fost actualizat. Mulțumim!" : "Trimis. Mulțumim pentru feedback!", "ok");
+  }catch(err){ setSend(err.message, "warn"); }
+  finally{ btn.disabled = false; }
+};
+async function saveEnRemote(){
+  const k = adminKey(); if(!k || !S.id || !FEEDBACK_API || !S.fromArchive) return;
+  try{ await api("POST", null, {action:"saveEn", key:k, id:S.id, en:S.en||{}}); }catch(e){}
+}
+const fmtD = iso => { if(!iso) return ""; const d=new Date(iso); return d.toLocaleDateString("ro-RO")+" "+d.toLocaleTimeString("ro-RO",{hour:"2-digit",minute:"2-digit"}); };
+const n2 = v => (v===""||v===null||v===undefined||isNaN(+v)) ? "—" : (+v).toFixed(2).replace(".",",");
+async function loadArchive(){
+  const st = document.getElementById("arhStatus");
+  let k = adminKey();
+  if(!k){ k = (prompt("Cheia de administrator (primită pe e-mail la configurare):")||"").trim(); if(!k){ st.textContent=""; return; } setAdminKey(k); }
+  st.className="status"; st.textContent="Se încarcă…";
+  try{
+    const j = await api("GET", {action:"list", key:k});
+    if(j.sheetUrl){ const a=document.getElementById("arhSheet"); a.href=j.sheetUrl; a.style.display=""; }
+    const items = (j.items||[]).sort((a,b)=>String(b.primit).localeCompare(String(a.primit)));
+    st.className="status ok"; st.textContent = items.length + " răspunsuri";
+    const groups = {};
+    items.forEach(x=>{ const g=(x.curs||"—")+" | "+(x.organizator||"—"); (groups[g]=groups[g]||[]).push(x); });
+    const avg = arr => { const v=arr.filter(x=>x!==""&&x!==null&&!isNaN(+x)).map(Number); return v.length? v.reduce((a,b)=>a+b,0)/v.length : null; };
+    let h = `<table><thead><tr><th>Curs</th><th>Organizator</th><th>Participanți</th><th>Scor general</th><th>Gen.</th><th>Trainer</th><th>Conținut</th><th>Practică</th><th>Organizare</th></tr></thead><tbody>`;
+    Object.keys(groups).sort().forEach(g=>{ const a=groups[g], [c,o]=g.split(" | ");
+      const L=["Evaluare generală","Trainer","Conținut","Partea practică","Organizare"];
+      h += `<tr><td class="crit">${esc(c)}</td><td data-l="Organizator">${esc(o)}</td><td data-l="Participanți">${a.length}</td><td class="score-big" data-l="Scor general">${n2(avg(a.map(x=>x.scor)))}</td>${[0,1,2,3,4].map(i=>`<td data-l="${L[i]}">${n2(avg(a.map(x=>(x.secs||[])[i])))}</td>`).join("")}</tr>`; });
+    document.getElementById("arhCourses").innerHTML = items.length ? h+`</tbody></table>` : `<p class="note">Nu există încă răspunsuri.</p>`;
+    let l = `<table><thead><tr><th>Primit</th><th>Participant</th><th>Curs</th><th>Organizator</th><th>Scor</th><th>Calificativ</th><th></th></tr></thead><tbody>`;
+    items.forEach(x=>{ l += `<tr><td data-l="Primit">${esc(fmtD(x.primit))}</td><td class="crit">${esc(x.nume)}</td><td data-l="Curs">${esc(x.curs)}</td><td data-l="Organizator">${esc(x.organizator)}</td><td class="score-big" data-l="Scor">${n2(x.scor)}</td><td data-l="Calificativ">${esc(x.calificativ)}</td><td><button class="btn" data-open="${esc(x.id)}">Deschide</button></td></tr>`; });
+    document.getElementById("arhList").innerHTML = items.length ? l+`</tbody></table>` : `<p class="note">—</p>`;
+  }catch(err){
+    st.className="status warn"; st.textContent = err.message;
+    if(/cheie/i.test(err.message)) setAdminKey("");
+  }
+}
+document.getElementById("view-arh").addEventListener("click", async e=>{
+  const id = e.target.dataset && e.target.dataset.open; if(!id) return;
+  const st = document.getElementById("arhStatus"); st.className="status"; st.textContent="Se deschide…";
+  try{
+    const j = await api("GET", {action:"get", key:adminKey(), id});
+    S = Object.assign({f:{},r:{},o:{},en:{}}, j.data, {id, fromArchive:true}); save(); renderRo(); show("en");
+  }catch(err){ st.className="status warn"; st.textContent = err.message; }
+});
+document.getElementById("btnArhRefresh").onclick = loadArchive;
+document.getElementById("btnArhKey").onclick = ()=>{ setAdminKey(""); loadArchive(); };
 
 // automatic translation (MyMemory, free, online)
 async function translate(text){
@@ -434,13 +528,15 @@ document.getElementById("btnTranslate").onclick = async ()=>{
     catch(e){ failed++; }
     st.textContent = `Se traduce… ${done+failed}/${todo.length}`;
   }
-  save(); renderEn();
+  save(); renderEn(); saveEnRemote();
   if(failed){ st.className="status warn"; st.textContent = `${done} traduse, ${failed} nereușite (fără internet sau limită zilnică atinsă). Completează-le manual.`; }
   else { st.className="status ok"; st.textContent = `Gata: ${done} răspunsuri traduse. Verifică-le înainte de PDF.`; }
 };
 
 window.addEventListener("afterprint", ()=>document.querySelectorAll(".view").forEach(x=>x.classList.remove("printing")));
 load(); renderRo();
+if(adminKey() || /[?&]admin\b/.test(location.search)){ document.getElementById("tabArh").style.display=""; }
+if(S.sentAt) setSend("Trimis pe " + fmtD(S.sentAt) + ". Poți modifica și retrimite.", "ok");
 try{ if(matchMedia('(display-mode: standalone)').matches || (document.referrer||'').indexOf(new URL('../',location.href).href)===0 && (document.referrer||'').indexOf('/feedback/')<0) document.getElementById('backApp').style.display=''; }catch(e){}
 </script>
 </body>

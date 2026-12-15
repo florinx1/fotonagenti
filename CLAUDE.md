@@ -107,6 +107,8 @@ Aplicația PWA „Foton by Inter Cargo” (repo `florinx1/fotonagenti`) este fol
 
 ## Formular feedback training (`feedback/`)
 - `feedback/index.html`: formular de feedback pentru cursurile FOTON (Germania, Polonia etc.), de sine stătător; are buton în meniu, la „Numai pentru Aftersales” (`index.html`). Link: `https://florinx1.github.io/fotonagenti/feedback/`.
-- Colegul completează în română; răspunsurile stau în browser (localStorage) și se exportă ca fișier `.json`. Florin încarcă fișierul, generează versiunea în engleză (traducere automată MyMemory, editabilă) și o tipărește ca PDF pentru organizatori. Are scor pe secțiuni și scor general (media mediilor, N/A exclus).
+- Colegul completează în română și apasă **Trimite răspunsurile**: răspunsul ajunge în Google Sheet-ul „Feedback training ICG” (fila „Răspunsuri”, un rând per răspuns, după `ID`; retrimiterea actualizează același rând), iar Florin primește e-mail. Fila „Pe cursuri” face mediile cu QUERY.
+- Backend: `feedback/Code-feedback.gs` (copie; codul activ e în proiectul Apps Script al lui Florin). URL-ul `/exec` se pune în `FEEDBACK_API` din `feedback/index.html`; cât e gol, „Trimite” cere salvarea ca fișier. Sheet-ul și cheia de administrator se creează cu `setup()` (cheia stă în Script Properties și se trimite pe e-mail; nu se pune în repo).
+- Fila **3. Arhivă** apare doar cu cheia de administrator (prima dată `feedback/?admin`, apoi cheia rămâne în browser): medii pe cursuri, lista răspunsurilor, „Deschide” → versiunea EN. Traducerile EN se salvează în Sheet (coloana „Traduceri EN (JSON)”) la traducere și la PDF.
+- Rămân și exportul/importul ca fișier `.json`. Scor pe secțiuni și scor general (media mediilor, N/A exclus). Traducere automată MyMemory, editabilă.
 - Stil: business plan-ul FOTON HDT (Arial, numere de secțiune 01–09, tabele cu antet #558ED5), sigla FOTON neagră. Logourile (Inter Cargo, FOTON, FOTON Total Care, Easy Move) sunt base64 în fișier. Subsolul cu logouri apare pe fiecare pagină la tipărire.
-- Nu trimite nimic pe server; nu are backend.
