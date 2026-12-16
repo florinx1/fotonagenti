@@ -26,6 +26,7 @@ const OFERTA_NOUA_CATRE = Object.keys(ADMINS).map(k => ADMINS[k].email).join(','
 const FACTURARE_CATRE = 'adina@intercargo.ro,alex@intercargo.ro';
 const FACTURARE_CC = ADMINS.florin.email;
 const OP_FOLDER = 'Dovezi plată (OP)';
+const INC_ZILE = 2; // zile lucrătoare fără factură confirmată după care contabilitatea primește memento
 
 const COLS = ['nr','data','valabilaPana','vanzator','client','cui','telefon','email','model','culoare',
   'emailVanzator','pretLista','pretDiscount','pretSuport','pretFinal','totalFaraTVA','totalCuTVA','avansPct','termen',
@@ -855,6 +856,13 @@ function verificaExpirate() {
       r.notificat = nowIso(); writeRow_(g.sh, r);
     }
     if (!lucru) return;
+    // 1b. încasare raportată fără factură fiscală confirmată după INC_ZILE zile lucrătoare → memento la contabilitate (apoi la fiecare INC_ZILE zile)
+    const L = incList_(r); let incMod = false;
+    L.forEach(e => {
+      if (e.anulat || e.fact || zileLucr_(e.mem || e.la) < INC_ZILE) return;
+      incMail_(r, e, { nume: r.vanzator }, '', zileLucr_(e.la)); e.mem = nowIso(); incMod = true;
+    });
+    if (incMod) { r.incasari = JSON.stringify(L); writeRow_(g.sh, r); }
     const z = zileLucr_(r.etapaLa);
     // 2. ofertă veche: serie alocată, fără proformă după 2 zile lucrătoare
     if (r.etapa === 'alocata' && !avOk_(r) && z >= 2) mail_(r.emailVanzator, 'Reamintire: emite proforma – ' + r.client + ' (' + r.nr + ')',
@@ -958,17 +966,18 @@ function incLink_(r, e) {
   return u + '?action=factura&nr=' + encodeURIComponent(r.nr) + '&id=' + encodeURIComponent(e.id) + '&k=' + e.tok;
 }
 // e-mailul către contabilitate (și administratori): ce s-a încasat, link spre OP, butonul de confirmare a facturii din GITS
-function incMail_(r, e, me, etapa) {
+function incMail_(r, e, me, etapa, memZile) {
   const p = proformeAll_().find(x => x.numar === (e.proforma || r.proformaNr)) || {};
   const leas = p.tip === 'leasing';
   const ce = { avans: 'a încasat avansul', rezervare: 'a încasat rezervarea', integral: 'a încasat valoarea integrală a', rest: 'a încasat restul de plată pentru' }[e.tip];
-  const subj = '[' + { avans: 'Avans încasat', rezervare: 'Rezervare încasată', integral: 'Încasare integrală', rest: 'Rest de plată încasat' }[e.tip] + '] Proforma ' + (e.proforma || r.proformaNr) + ' – ' + (leas ? p.cumparator : r.client) + ' – ' + bani_(e.suma, e.moneda);
+  const subj = (memZile ? 'MEMENTO (' + memZile + ' zile lucrătoare): ' : '') + '[' + { avans: 'Avans încasat', rezervare: 'Rezervare încasată', integral: 'Încasare integrală', rest: 'Rest de plată încasat' }[e.tip] + '] Proforma ' + (e.proforma || r.proformaNr) + ' – ' + (leas ? p.cumparator : r.client) + ' – ' + bani_(e.suma, e.moneda);
   const rand = (k, v) => v ? '<tr><td style="padding:3px 12px 3px 0;color:#666">' + k + '</td><td style="padding:3px 0"><b>' + v + '</b></td></tr>' : '';
   const tab = '<table style="border-collapse:collapse">' + rand('Vânzător', esc_(r.vanzator)) + rand('Proformă', esc_(e.proforma || r.proformaNr) + (r.proformaData ? ' din ' + fdt_(r.proformaData) : '') + (leas ? ' (leasing)' : '')) +
     rand(leas ? 'Cumpărător (finanțator)' : 'Client', esc_(leas ? p.cumparator : r.client)) + rand(leas ? 'Utilizator' : '', leas ? esc_(r.client) : '') +
     rand('Total proformă cu TVA', p.totalCuTVA ? esc_(bani_(p.totalCuTVA, p.moneda)) : '') + rand('Suma încasată', esc_(bani_(e.suma, e.moneda))) + rand('Data încasării', fdt_(e.data)) +
     rand('Plătitor', esc_(e.platitor)) + rand('Model', esc_(r.model) + (r.culoare ? ' · ' + esc_(r.culoare) : '')) + rand('Serie (VIN)', esc_(r.vin)) + rand('Nr. ofertă', esc_(r.nr)) + rand('Notă vânzător', esc_(e.nota)) + '</table>';
-  const html = '<p><b>' + esc_(me.nume) + '</b> ' + ce + ' ' + (e.tip === 'avans' || e.tip === 'rezervare' ? 'pentru ' : '') + 'factura proformă <b>' + esc_(e.proforma || r.proformaNr) + '</b>: <b>' + esc_(bani_(e.suma, e.moneda)) + '</b>.</p>' + tab +
+  const html = (memZile ? '<p style="background:#fde8e8;padding:8px 10px;border-radius:6px"><b>Memento:</b> încasarea de mai jos a fost raportată pe ' + fdt_(String(e.la).slice(0, 10)) + ', acum ' + memZile + ' zile lucrătoare, și factura fiscală nu este încă confirmată. Dacă ați emis-o deja, apăsați butonul și treceți numărul facturii.</p>' : '') +
+    '<p><b>' + esc_(me.nume) + '</b> ' + ce + ' ' + (e.tip === 'avans' || e.tip === 'rezervare' ? 'pentru ' : '') + 'factura proformă <b>' + esc_(e.proforma || r.proformaNr) + '</b>: <b>' + esc_(bani_(e.suma, e.moneda)) + '</b>.</p>' + tab +
     '<p>' + (e.opLink ? '<a href="' + e.opLink + '">Vezi copia OP (dovada plății)</a>' : 'Vânzătorul nu a atașat copia OP – verificați încasarea în extrasul de cont.') + '</p>' +
     '<p style="background:#fff3d6;padding:8px 10px;border-radius:6px"><b>Acțiune contabilitate:</b> emiteți din GITS <b>' + FACT_TIP[e.factTip] + '</b>' + (e.factTip === 'finala' ? ' (sau factura de avans, dacă nu se poate încă factura finală)' : '') + ', apoi apăsați butonul de mai jos și treceți numărul facturii. Vânzătorul este anunțat automat.</p>' +
     '<p><a href="' + incLink_(r, e) + '" style="background:#05C3DE;color:#fff;padding:10px 16px;border-radius:6px;text-decoration:none;display:inline-block">Confirmă factura emisă din GITS</a></p>' +
