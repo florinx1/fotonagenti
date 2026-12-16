@@ -155,6 +155,7 @@ h2{font-family:'Barlow Condensed';font-weight:600;font-size:26px;margin:0 0 4px;
 .tl{display:flex;flex-direction:column;gap:2px}.tli{display:flex;gap:10px;align-items:flex-start;padding:7px 0;position:relative}.tli i{flex:none;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:12px;font-weight:700;background:#eef0f2;color:var(--mut)}
 .tli b{display:block;font-size:14px;font-weight:600;color:#9aa0a6}.tli span{display:block;font-size:12.5px;color:var(--mut)}.tli.ok i{background:var(--ok);color:#fff}.tli.ok b{color:var(--ink)}.tli.cur i{box-shadow:0 0 0 3px #05C3DE55}.tli.cur b{color:var(--brand)}.tli.bad i{background:#9b1c1c;color:#fff}.tli.bad b{color:#9b1c1c}
 .dgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:16px;margin-top:14px}@media(max-width:900px){.dgrid{grid-template-columns:1fr}}
+.cfindL{position:absolute;left:0;right:0;top:100%;z-index:30;background:#fff;border:1px solid var(--line,#ddd);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.12);max-height:300px;overflow:auto}.cfindL button{display:block;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid #eee;padding:10px 12px;font:inherit;cursor:pointer}.cfindL button:hover{background:#f3f6f9}.cfindL small{color:#777}
 .dhead{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.acts{display:flex;gap:8px;flex-wrap:wrap}.aform{margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:10px;background:#fafbfc}.aform label{display:block;margin-top:10px}
 .chk{display:flex!important;gap:8px;align-items:flex-start;font-size:14px}.chk input{width:auto;margin-top:3px}.kv{font-size:15px}
 table.lines td{padding:5px 8px 5px 0;vertical-align:top}code{background:#eef0f2;padding:2px 6px;border-radius:5px;font-size:13px}
@@ -280,6 +281,7 @@ input:focus,select:focus,textarea:focus{border-color:#05C3DE;box-shadow:0 0 0 3p
 <div class="grid2">
 <div class="card">
 <div class="sect">Client</div>
+<div class="cfindW" style="position:relative;margin-bottom:12px"><label>Client ofertat înainte? Caută-l și preia datele</label><input class="cfind" autocomplete="off" placeholder="🔎 nume, CUI sau telefon"><div class="cfindL hide"></div><div class="hint cfindM"></div></div>
 <div class="tabs" id="ctype" style="margin-bottom:12px"><button class="on" data-t="pj">Persoană juridică</button><button data-t="pf">Persoană fizică</button></div>
 <div class="grid2">
 <div style="grid-column:1/-1"><label class="req" id="lNume">Denumire firmă</label><input id="cNume"><div class="err" id="eNume"></div></div>
@@ -3487,7 +3489,7 @@ async function saveCurrent(){const m=$('saveMsg');updReq();
  if(CUR&&locked(CUR)){m.style.color='var(--mut)';m.textContent='Oferta este în etapa „'+ET[CUR.etapa].l+'” – doar vizualizare.';return}
  m.style.color='var(--mut)';m.textContent='Se generează PDF-ul și se salvează…';
  try{const rec=buildRec();let extra={};try{const p=await offerPdf();extra={pdf:p.output('datauristring').split(',')[1],pdfName:pdfName()}}catch(e){console.warn('pdf',e)}
-  const sr=await STORE.save(rec,extra)||{};if(!CUR)CUR={nr:OFNO,etapa:'ofertata',vanzatorUser:AUTH.me.user};if(sr.etapa){CUR.etapa=sr.etapa;CUR.pretAprobat=sr.pretAprobat}updReq();
+  const sr=await STORE.save(rec,extra)||{};if(typeof CLI!=='undefined'){CLI.list=null;CLI.p=null}if(!CUR)CUR={nr:OFNO,etapa:'ofertata',vanzatorUser:AUTH.me.user};if(sr.etapa){CUR.etapa=sr.etapa;CUR.pretAprobat=sr.pretAprobat}updReq();
   m.style.color='var(--ok)';m.textContent=sr.etapa==='aprobare'?'✓ Salvată · trimisă spre aprobarea prețului (Florin și Alex au primit e-mail cu oferta)':'✓ Salvată în arhivă'+(sr.emailTrimis?' · e-mail cu PDF trimis conducerii':(sr.emailEroare?' · atenție, e-mailul nu a plecat: '+sr.emailEroare:''))}
  catch(e){m.style.color='var(--acc)';m.textContent='Nu s-a putut salva: '+e.message}}
 function updReq(){const b=$('reqAlloc');const e=CUR?CUR.etapa:'';b.classList.toggle('hide',!(CUR&&['ofertata','negociere'].includes(e)));}
@@ -4107,6 +4109,27 @@ function renderAlte(){const b=$('altaOf'),a=ALTE.list;b.classList.toggle('hide',
   '<div style="margin-top:8px">Ia legătura cu <b>'+esc(v.join(', '))+'</b> înainte să trimiți oferta, ca să nu ofertați amândoi același client.</div>'}
 ['cNume','cCui','cTel'].forEach(id=>$(id).addEventListener('blur',()=>{if(!CUR)setTimeout(checkClient,50)}));
 
+/* ===== clienți salvați: datele clientului se preiau din ofertele anterioare (fila „Clienti” din Sheet) ===== */
+const CLI={list:null,p:null};
+function cliLoad(force){if(!STORE.remote()||!AUTH.sess)return Promise.resolve([]);if(CLI.list&&!force)return Promise.resolve(CLI.list);
+ if(!CLI.p||force)CLI.p=STORE.call({action:'clienti'}).then(j=>CLI.list=j.clienti||[]).catch(e=>{CLI.p=null;console.warn('clienti',e);return CLI.list||[]});return CLI.p}
+const cliNorm=x=>String(x||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
+function cliFill(c,src){const want=c.tip==='pf'?'pf':'pj';if(S.ctype!==want){const b=document.querySelector('#ctype button[data-t="'+want+'"]');if(b)b.click()}
+ const set=(id,v)=>{if(v)$(id).value=v};set('cNume',c.nume);set('cCui',c.cui);set('cReg',c.regCom);set('cAdr',c.adresa);set('cPers',c.persoana);set('cTel',c.telefon);set('cMail',c.email);
+ setErr('eNume','');setErr('eTel','');const m=document.querySelector('.cfindM');m.style.color='var(--ok)';m.textContent='✓ Date preluate '+(src||'din clienții salvați')+'. Verifică-le și corectează ce s-a schimbat.';
+ if(typeof updFoot==='function')updFoot();if(!CUR)checkClient()}
+(()=>{const inp=document.querySelector('.cfind'),L=document.querySelector('.cfindL');let res=[];
+ const draw=async()=>{const q=cliNorm(inp.value.trim()),qd=inp.value.replace(/\D/g,'');if(q.length<2){L.classList.add('hide');return}
+  const all=await cliLoad();res=all.filter(c=>cliNorm(c.nume).includes(q)||(qd.length>=3&&(String(c.cui).replace(/\D/g,'').includes(qd)||String(c.telefon).replace(/\D/g,'').includes(qd)))).slice(0,8);
+  L.innerHTML=res.length?res.map((c,i)=>'<button type="button" data-i="'+i+'"><b>'+esc(c.nume)+'</b><br><small>'+esc([c.cui,c.telefon,c.email].filter(Boolean).join(' · '))+'</small></button>').join(''):'<div class="hint" style="padding:10px 12px">Niciun client salvat găsit. Completează datele mai jos: la salvarea ofertei se păstrează pentru data viitoare.</div>';
+  L.classList.remove('hide');L.querySelectorAll('button').forEach(b=>b.onmousedown=e=>{e.preventDefault();cliFill(res[+b.dataset.i]);inp.value='';L.classList.add('hide')})};
+ inp.addEventListener('input',draw);inp.addEventListener('focus',()=>{cliLoad();if(inp.value)draw()});inp.addEventListener('blur',()=>setTimeout(()=>L.classList.add('hide'),150))})();
+/* după CUI: întâi clienții salvați (toate datele, inclusiv telefon și e-mail), apoi ANAF */
+async function cliDupaCui(){const k=$('cCui').value.replace(/\D/g,'');if(k.length<4)return false;
+ let c=(await cliLoad()).find(x=>x.tip!=='pf'&&String(x.cui).replace(/\D/g,'')===k);
+ if(!c&&STORE.remote()){try{c=(await STORE.call({action:'clientCui',cui:k})).client}catch(e){}}
+ if(!c)return false;cliFill(c,'din ofertele anterioare');return true}
+
 /* ===== date firmă din ANAF după CUI ===== */
 async function anafLookup(){if(S.ctype!=='pj')return;const cui=$('cCui').value.replace(/\D/g,'');const m=$('anafMsg');if(cui.length<2){m.textContent='Introdu CUI-ul.';return}
  m.style.color='var(--mut)';m.textContent='Se caută la ANAF…';let r;
@@ -4118,7 +4141,7 @@ async function anafLookup(){if(S.ctype!=='pj')return;const cui=$('cCui').value.r
  $('cNume').value=r.denumire||$('cNume').value;$('cCui').value=r.cui||$('cCui').value;$('cReg').value=r.nrRegCom||$('cReg').value;$('cAdr').value=r.adresa||$('cAdr').value;if(r.telefon&&!$('cTel').value)$('cTel').value=r.telefon;
  setErr('eNume','');m.style.color=r.inactiv?'var(--acc)':'var(--ok)';m.textContent=(r.inactiv?'⚠ Firmă declarată INACTIVĂ la ANAF. ':'✓ Date preluate din ANAF. ')+(r.platitorTva?'Plătitor de TVA.':'Neplătitor de TVA.');if(!CUR)checkClient()}
 $('anafBtn').onclick=anafLookup;$('cCui').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();anafLookup()}});
-$('cCui').addEventListener('blur',()=>{if(S.ctype==='pj'&&$('cCui').value.replace(/\D/g,'').length>=4&&!$('cNume').value.trim())anafLookup()});
+$('cCui').addEventListener('blur',async()=>{if(S.ctype==='pj'&&$('cCui').value.replace(/\D/g,'').length>=4&&!$('cNume').value.trim()){if(!(await cliDupaCui()))anafLookup()}});
 
 function loadPrices(){STORE.call({action:'preturi'}).then(j=>{if(j.preturi)PRICES=j.preturi}).catch(()=>{})}
 if(AUTH.sess&&AUTH.me){applyProf();STORE.call({action:'me'}).then(j=>{AUTH.me=j.me;saveAuth();applyProf();loadPrices()}).catch(()=>{})}else showGate();
