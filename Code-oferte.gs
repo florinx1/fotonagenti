@@ -26,7 +26,6 @@ const OFERTA_NOUA_CATRE = Object.keys(ADMINS).map(k => ADMINS[k].email).join(','
 const FACTURARE_CATRE = 'adina@intercargo.ro,alex@intercargo.ro';
 const FACTURARE_CC = ADMINS.florin.email;
 const OP_FOLDER = 'Dovezi plată (OP)';
-const INC_ZILE = 2; // zile lucrătoare fără factură confirmată după care contabilitatea primește memento
 
 const COLS = ['nr','data','valabilaPana','vanzator','client','cui','telefon','email','model','culoare',
   'emailVanzator','pretLista','pretDiscount','pretSuport','pretFinal','totalFaraTVA','totalCuTVA','avansPct','termen',
@@ -128,6 +127,9 @@ function setup() {
   folder_(); secret_();
   ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'verificaExpirate').forEach(t => ScriptApp.deleteTrigger(t));
   ScriptApp.newTrigger('verificaExpirate').timeBased().everyDays(1).atHour(8).inTimezone('Europe/Bucharest').create();
+  ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'mementoFacturi').forEach(t => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger('mementoFacturi').timeBased().everyDays(1).atHour(9).nearMinute(0).inTimezone('Europe/Bucharest').create();
+  clientiTab_();
   Logger.log('Sheet: ' + ss.getUrl()); Logger.log('Folder PDF: ' + folder_().getUrl());
 }
 function sheet() { return tab_(SHEET, COLS, 'payload'); }
@@ -213,6 +215,8 @@ function doPost(e) {
       if (req.action === 'proformaStinge') return out(Object.assign({ ok: true }, proformaStinge_(me, req.nr, req.motiv, req.nota)));
       if (req.action === 'incasare')  return out(Object.assign({ ok: true }, incasare_(me, req.nr, req.d || {})));
       if (req.action === 'incasareAnuleaza') return out(Object.assign({ ok: true }, incAnuleaza_(me, req.nr, req.id, req.motiv)));
+      if (req.action === 'clienti')   return out({ ok: true, clienti: clienti_(me) });
+      if (req.action === 'clientCui') return out({ ok: true, client: clientCui_(req.cui) });
       if (req.action === 'agenti')    return out({ ok: true, agenti: agenti_(me) });
       if (req.action === 'transfer')  return out(Object.assign({ ok: true }, transfer_(me, req.nr, req.catre, req.motiv)));
       if (req.action === 'comision')  return out(Object.assign({ ok: true }, comision_(me, req.nr, req.date || {})));
@@ -309,6 +313,7 @@ function save_(me, rec, req) {
     } catch (err) { res.emailEroare = String(err); }
   }
   writeRow_(a.sh, o);
+  try { clientUpsert_(o); } catch (err) { Logger.log('client: ' + err); }
   if (!cur) hist_(o.nr, 'ofertata', me.nume, 'Ofertă emisă · ' + (o.model || '') + ' · ' + eur_(o.totalCuTVA) + ' cu TVA');
   if (cerereAprobare) hist_(o.nr, 'aprobare', me.nume, 'Preț vehicul ' + eur_(pf) + ' sub minimul de agent ' + eur_(min) + ' – cerere aprobare');
   if (res.inLimita) hist_(o.nr, 'ofertata', me.nume, 'Preț vehicul ' + eur_(pf) + ' în limita de agent');
@@ -856,13 +861,6 @@ function verificaExpirate() {
       r.notificat = nowIso(); writeRow_(g.sh, r);
     }
     if (!lucru) return;
-    // 1b. încasare raportată fără factură fiscală confirmată după INC_ZILE zile lucrătoare → memento la contabilitate (apoi la fiecare INC_ZILE zile)
-    const L = incList_(r); let incMod = false;
-    L.forEach(e => {
-      if (e.anulat || e.fact || zileLucr_(e.mem || e.la) < INC_ZILE) return;
-      incMail_(r, e, { nume: r.vanzator }, '', zileLucr_(e.la)); e.mem = nowIso(); incMod = true;
-    });
-    if (incMod) { r.incasari = JSON.stringify(L); writeRow_(g.sh, r); }
     const z = zileLucr_(r.etapaLa);
     // 2. ofertă veche: serie alocată, fără proformă după 2 zile lucrătoare
     if (r.etapa === 'alocata' && !avOk_(r) && z >= 2) mail_(r.emailVanzator, 'Reamintire: emite proforma – ' + r.client + ' (' + r.nr + ')',
@@ -884,6 +882,66 @@ function verificaExpirate() {
   });
   if (cereri.length && lucru) mail_(OFERTA_NOUA_CATRE, 'Cereri în așteptare (alocare serie / aprobare preț / proforme): ' + cereri.length,
     '<p>Aceste oferte așteaptă o decizie de la administrator:</p><ul>' + cereri.map(r => '<li><b>' + esc_(r._et || ET[r.etapa].l) + '</b> · <b>' + esc_(r.nr) + '</b> – ' + esc_(r.vanzator) + ' – ' + esc_(r.client) + ' – ' + esc_(r.model) + ' (' + esc_(r.culoare) + ')</li>').join('') + '</ul>');
+}
+
+/* ---------------- agenda clienților (fila „Clienti”) ----------------
+ * La fiecare ofertă salvată, datele clientului (firmă/persoană, CUI, Reg. Com., adresă, contact, telefon, e-mail) se salvează
+ * sau se actualizează aici, ca la următoarea ofertă vânzătorul să le preia dintr-un click. Cheia: CUI (persoane juridice),
+ * altfel numele + telefonul. Vânzătorul vede clienții pe care i-a ofertat el; administratorii pe toți. După CUI exact
+ * (doar firme) datele se pot prelua indiferent cine a ofertat.
+ */
+const CLIENTI = 'Clienti';
+const CCOLS = ['cheie','tip','nume','cui','regCom','adresa','persoana','telefon','email','useri','ultimaOferta','actualizat'];
+function clientCheie_(c) {
+  const cui = String(c.cui || '').replace(/\D/g, ''), tel = String(c.telefon || '').replace(/\D/g, '').slice(-9);
+  if (c.tip !== 'pf' && cui.length >= 4) return 'CUI:' + cui;
+  const n = normNume_(c.nume); return n.length >= 3 ? 'N:' + n + '|' + tel : '';
+}
+function clientiTab_() {
+  const sh = tab_(CLIENTI, CCOLS, 'cheie');
+  if (sh.getLastRow() < 2 && !PROPS.getProperty('CLIENTI_SEED')) { // prima dată: agenda se completează din ofertele existente
+    PROPS.setProperty('CLIENTI_SEED', nowIso());
+    const map = {}, ord = [];
+    rowsAll_().rows.sort((a, b) => String(a.data).localeCompare(String(b.data))).forEach(o => {
+      const c = clientDin_(o); if (!c) return;
+      if (!map[c.cheie]) { map[c.cheie] = { cheie: c.cheie, useri: '' }; ord.push(c.cheie); } clientMerge_(map[c.cheie], c);
+    });
+    if (ord.length) sh.getRange(2, 1, ord.length, CCOLS.length).setNumberFormat('@').setValues(ord.map(k => CCOLS.map(x => map[k][x] == null ? '' : map[k][x])));
+  }
+  return sh;
+}
+function clientDin_(o) {
+  let p = {}; try { p = JSON.parse(o.payload || '{}'); } catch (e) {}
+  const f = p.f || {};
+  const c = { tip: p.ctype === 'pf' ? 'pf' : 'pj', nume: str_(o.client, 200), cui: str_(o.cui, 40), regCom: str_(f.cReg, 60), adresa: str_(f.cAdr, 300),
+    persoana: str_(f.cPers, 120), telefon: str_(o.telefon, 60), email: str_(o.email, 120), user: o.vanzatorUser || '', nr: o.nr, la: o.actualizat || nowIso() };
+  if (!c.nume) return null; c.cheie = clientCheie_(c); return c.cheie ? c : null;
+}
+// datele noi completate le înlocuiesc pe cele vechi; câmpurile lăsate goale nu șterg ce era salvat
+function clientMerge_(t, c) {
+  ['tip','nume','cui','regCom','adresa','persoana','telefon','email'].forEach(k => { if (c[k]) t[k] = c[k]; });
+  const u = String(t.useri || '').split(',').filter(Boolean); if (c.user && u.indexOf(c.user) < 0) u.push(c.user);
+  t.useri = u.join(','); t.ultimaOferta = c.nr; t.actualizat = c.la;
+}
+function clientiAll_() {
+  const sh = clientiTab_(); const n = sh.getLastRow(); if (n < 2) return { sh, rows: [] };
+  return { sh, rows: sh.getRange(2, 1, n - 1, CCOLS.length).getValues().map((v, i) => { const o = { _row: i + 2 }; CCOLS.forEach((c, j) => o[c] = String(v[j] == null ? '' : v[j])); return o; }).filter(o => o.cheie) };
+}
+function clientUpsert_(o) {
+  const c = clientDin_(o); if (!c) return;
+  const a = clientiAll_(); let t = a.rows.find(x => x.cheie === c.cheie);
+  if (!t) t = { cheie: c.cheie, useri: '', _row: a.sh.getLastRow() + 1 };
+  clientMerge_(t, c);
+  a.sh.getRange(t._row, 1, 1, CCOLS.length).setNumberFormat('@').setValues([CCOLS.map(x => t[x] == null ? '' : t[x])]);
+}
+const clientPub_ = t => ({ tip: t.tip, nume: t.nume, cui: t.cui, regCom: t.regCom, adresa: t.adresa, persoana: t.persoana, telefon: t.telefon, email: t.email, actualizat: t.actualizat });
+function clienti_(me) {
+  return clientiAll_().rows.filter(t => me.rol === 'admin' || String(t.useri).split(',').indexOf(me.user) >= 0)
+    .sort((a, b) => String(b.actualizat).localeCompare(String(a.actualizat))).map(clientPub_);
+}
+function clientCui_(cui) {
+  const k = String(cui || '').replace(/\D/g, ''); if (k.length < 4) return null;
+  const t = clientiAll_().rows.find(x => x.cheie === 'CUI:' + k); return t ? clientPub_(t) : null;
 }
 
 /* ---------------- încasări raportate de vânzător → factura fiscală din GITS (contabilitate) ----------------
@@ -935,6 +993,22 @@ function incasare_(me, nr, d) {
   incMail_(r, e, me, r.etapa);
   return {};
 }
+/* Memento zilnic, la ora 9:00 (zile lucrătoare): încasările raportate într-o zi anterioară, fără factură confirmată,
+   se retrimit contabilității până când factura e confirmată sau raportarea e anulată. Un singur memento pe zi. */
+function mementoFacturi() {
+  const wd = new Date().getDay(); if (wd === 0 || wd === 6) return;
+  const today = azi(), zi = s => s ? Utilities.formatDate(new Date(s), 'Europe/Bucharest', 'yyyy-MM-dd') : '';
+  const g = rowsAll_();
+  g.rows.forEach(r => {
+    if (!r.incasari) return;
+    const L = incList_(r); let mod = false;
+    L.forEach(e => {
+      if (e.anulat || e.fact || !e.la || zi(e.la) >= today || zi(e.mem) >= today) return;
+      incMail_(r, e, { nume: r.vanzator }, '', Math.max(1, zileLucr_(e.la))); e.mem = nowIso(); mod = true;
+    });
+    if (mod) { r.incasari = JSON.stringify(L); writeRow_(g.sh, r); }
+  });
+}
 // vânzătorul (sau administratorul) anulează o raportare greșită, doar cât contabilitatea nu a confirmat factura
 function incAnuleaza_(me, nr, id, motiv) {
   motiv = str_(motiv, 300); if (motiv.length < 3) throw new Error('Scrie motivul anulării');
@@ -970,13 +1044,14 @@ function incMail_(r, e, me, etapa, memZile) {
   const p = proformeAll_().find(x => x.numar === (e.proforma || r.proformaNr)) || {};
   const leas = p.tip === 'leasing';
   const ce = { avans: 'a încasat avansul', rezervare: 'a încasat rezervarea', integral: 'a încasat valoarea integrală a', rest: 'a încasat restul de plată pentru' }[e.tip];
-  const subj = (memZile ? 'MEMENTO (' + memZile + ' zile lucrătoare): ' : '') + '[' + { avans: 'Avans încasat', rezervare: 'Rezervare încasată', integral: 'Încasare integrală', rest: 'Rest de plată încasat' }[e.tip] + '] Proforma ' + (e.proforma || r.proformaNr) + ' – ' + (leas ? p.cumparator : r.client) + ' – ' + bani_(e.suma, e.moneda);
+  const zl = n => n === 1 ? '1 zi lucrătoare' : n + ' zile lucrătoare';
+  const subj = (memZile ? 'MEMENTO (' + zl(memZile) + '): ' : '') + '[' + { avans: 'Avans încasat', rezervare: 'Rezervare încasată', integral: 'Încasare integrală', rest: 'Rest de plată încasat' }[e.tip] + '] Proforma ' + (e.proforma || r.proformaNr) + ' – ' + (leas ? p.cumparator : r.client) + ' – ' + bani_(e.suma, e.moneda);
   const rand = (k, v) => v ? '<tr><td style="padding:3px 12px 3px 0;color:#666">' + k + '</td><td style="padding:3px 0"><b>' + v + '</b></td></tr>' : '';
   const tab = '<table style="border-collapse:collapse">' + rand('Vânzător', esc_(r.vanzator)) + rand('Proformă', esc_(e.proforma || r.proformaNr) + (r.proformaData ? ' din ' + fdt_(r.proformaData) : '') + (leas ? ' (leasing)' : '')) +
     rand(leas ? 'Cumpărător (finanțator)' : 'Client', esc_(leas ? p.cumparator : r.client)) + rand(leas ? 'Utilizator' : '', leas ? esc_(r.client) : '') +
     rand('Total proformă cu TVA', p.totalCuTVA ? esc_(bani_(p.totalCuTVA, p.moneda)) : '') + rand('Suma încasată', esc_(bani_(e.suma, e.moneda))) + rand('Data încasării', fdt_(e.data)) +
     rand('Plătitor', esc_(e.platitor)) + rand('Model', esc_(r.model) + (r.culoare ? ' · ' + esc_(r.culoare) : '')) + rand('Serie (VIN)', esc_(r.vin)) + rand('Nr. ofertă', esc_(r.nr)) + rand('Notă vânzător', esc_(e.nota)) + '</table>';
-  const html = (memZile ? '<p style="background:#fde8e8;padding:8px 10px;border-radius:6px"><b>Memento:</b> încasarea de mai jos a fost raportată pe ' + fdt_(String(e.la).slice(0, 10)) + ', acum ' + memZile + ' zile lucrătoare, și factura fiscală nu este încă confirmată. Dacă ați emis-o deja, apăsați butonul și treceți numărul facturii.</p>' : '') +
+  const html = (memZile ? '<p style="background:#fde8e8;padding:8px 10px;border-radius:6px"><b>Memento:</b> încasarea de mai jos a fost raportată pe ' + fdt_(String(e.la).slice(0, 10)) + ', acum ' + zl(memZile) + ', și factura fiscală nu este încă confirmată. Dacă ați emis-o deja, apăsați butonul și treceți numărul facturii.</p>' : '') +
     '<p><b>' + esc_(me.nume) + '</b> ' + ce + ' ' + (e.tip === 'avans' || e.tip === 'rezervare' ? 'pentru ' : '') + 'factura proformă <b>' + esc_(e.proforma || r.proformaNr) + '</b>: <b>' + esc_(bani_(e.suma, e.moneda)) + '</b>.</p>' + tab +
     '<p>' + (e.opLink ? '<a href="' + e.opLink + '">Vezi copia OP (dovada plății)</a>' : 'Vânzătorul nu a atașat copia OP – verificați încasarea în extrasul de cont.') + '</p>' +
     '<p style="background:#fff3d6;padding:8px 10px;border-radius:6px"><b>Acțiune contabilitate:</b> emiteți din GITS <b>' + FACT_TIP[e.factTip] + '</b>' + (e.factTip === 'finala' ? ' (sau factura de avans, dacă nu se poate încă factura finală)' : '') + ', apoi apăsați butonul de mai jos și treceți numărul facturii. Vânzătorul este anunțat automat.</p>' +
