@@ -3454,8 +3454,10 @@ const ET={
 const FLOW=['ofertata','proforma','avans','alocata','incarcat','acte','pdi','finalizata'];
 const WON=['avans','incarcat','acte','pdi','finalizata'],OPEN=['ofertata','negociere','aprobare','respinsa','cerere','alocata','proforma'];
 /* „Serie alocată” e comandă doar dacă avansul e încasat (la ofertele vechi alocarea venea înaintea proformei) */
-const won=r=>WON.includes(r.etapa)||(r.etapa==='alocata'&&!!r.facturaAvansNr),isOpen=r=>OPEN.includes(r.etapa)&&!won(r);
-function nextOf(r){let n=(ET[r.etapa]||{}).next||[];if(r.etapa==='alocata'){const a=!!r.facturaAvansNr;n=n.filter(t=>t==='incarcat'?a:!a)}return n}
+/* avansul e încasat din momentul în care vânzătorul îl raportează; factura fiscală o emite apoi contabilitatea din GITS */
+const avOk=r=>!!(r.facturaAvansNr||r.dataIncasare);
+const won=r=>WON.includes(r.etapa)||(r.etapa==='alocata'&&avOk(r)),isOpen=r=>OPEN.includes(r.etapa)&&!won(r);
+function nextOf(r){let n=(ET[r.etapa]||{}).next||[];if(r.etapa==='alocata'){const a=avOk(r);n=n.filter(t=>t==='incarcat'?a:!a)}return n}
 const ACT={negociere:'Clientul negociază',cerere:'Clientul acceptă – cere alocare serie',pierduta:'Clientul refuză',proforma:'Emite factură proformă',avans:'Avans încasat',
  pfre:'Reemite proforma (număr nou)',pfmod:'Modifică proforma','stg-timp':'Clientul mai are nevoie de timp','stg-renuntat':'Clientul a renunțat','stg-nuraspunde':'Clientul nu mai răspunde',
  incarcat:'Vehicul încărcat spre livrare ICG',acte:'Întocmire acte',pdi:'În pregătire PDI / fișă livrare',finalizata:'Vehicul livrat – finalizează',anulata:'Anulează comanda'};
@@ -3514,7 +3516,7 @@ function nextHint(r){const k=stg(r),mine=r.vanzatorUser===AUTH.me.user;
  if(k==='aprobare')return isAdm()?'Aprobă sau respinge prețul':'Așteaptă aprobarea prețului';
  if(k==='respinsa')return mine?'Deschide oferta (butonul Ofertă) și modifică prețul':'Vânzătorul trebuie să modifice prețul';
  if(k==='cerere')return isAdm()?'Alocă seria cerută (proformă de leasing cu serie)':r.vin?'Emite factura proformă':'Așteaptă alocarea seriei';
- if(k==='alocata'&&!r.facturaAvansNr)return mine||isAdm()?'Emite factura proformă':'';
+ if(k==='alocata'&&!avOk(r))return mine||isAdm()?'Emite factura proformă':'';
  if(k==='proforma'&&r.proformaAprobare==='De aprobat')return isAdm()?'Aprobă sau respinge proforma':'Proforma așteaptă aprobarea administratorului – nu o trimite încă clientului';
  if(k==='proforma'&&pfAsteapta(r))return mine||isAdm()?'Proformă respinsă: corectează și reemite proforma':'Proformă respinsă – de reemis';
  if(k==='proforma'){const z=pfZile(r);if(z>=PF_ZILE)return 'Avans neîncasat de '+z+' zile lucrătoare: alege ce s-a întâmplat';return mine||isAdm()?'După încasare: apasă „Avans încasat”':'Așteaptă avansul clientului'}
@@ -3566,7 +3568,7 @@ function openDet(nr,act){DET=ROWS.find(x=>x.nr===nr);if(!DET)return;const nb=doc
 function mineGroup(r){const k=stg(r),own=r.vanzatorUser===AUTH.me.user;
  if(['finalizata','pierduta','anulata'].includes(r.etapa))return 'closed';
  if(r.etapa==='avans')return isAdm()?'todo':'deliv';
- if(['incarcat','acte','pdi'].includes(r.etapa)||(r.etapa==='alocata'&&r.facturaAvansNr))return (isAdm()||isOp())?'todo':'deliv';
+ if(['incarcat','acte','pdi'].includes(r.etapa)||(r.etapa==='alocata'&&avOk(r)))return (isAdm()||isOp())?'todo':'deliv';
  if(r.etapa==='proforma'&&r.proformaAprobare==='De aprobat')return isAdm()?'todo':'wait';
  if(r.etapa==='proforma'&&pfAsteapta(r))return own||isAdm()?'todo':'wait';
  if(r.etapa==='proforma')return (own||isAdm())&&pfZile(r)>=PF_ZILE?'todo':'wait';
@@ -3596,13 +3598,13 @@ function mCard(r){const k=stg(r),g=mineGroup(r),adm=isAdm()||isOp();const nh=nex
  if(isAdm()&&(r.etapa==='cerere'||r.etapa==='avans'))b='<button class="btn p" data-mdet="'+esc(r.nr)+'">Alocă serie</button>'+b;
  if(k==='respinsa'&&(r.vanzatorUser===AUTH.me.user||isAdm()))b='<button class="btn p" data-mopen="'+esc(r.nr)+'">Modifică prețul</button>'+b;
  b+='<button class="btn s" data-mdet="'+esc(r.nr)+'">Detalii</button>';
- const facts=[r.vin?'Serie '+r.vin:'',r.proformaNr?'Proformă '+r.proformaNr+' / '+fdt(r.proformaData)+({leasing:' (leasing)',rezervare:' (rezervare)'}[r.proformaTip]||''):'',r.facturaAvansNr?({integral:'Plată integrală ',rezervare:'Rezervare '}[r.tipPlata]||'Avans ')+r.facturaAvansNr+' · '+(r.sumaAvans?money(r.sumaAvans,r.monedaAvans)+' · ':'')+fdt(r.dataIncasare):'',r.facturaFinalaNr?'Factură finală '+r.facturaFinalaNr+' / '+fdt(r.facturaFinalaData):''].filter(Boolean).join(' · ');
+ const facts=[r.vin?'Serie '+r.vin:'',r.proformaNr?'Proformă '+r.proformaNr+' / '+fdt(r.proformaData)+({leasing:' (leasing)',rezervare:' (rezervare)'}[r.proformaTip]||''):'',avOk(r)?({integral:'Plată integrală ',rezervare:'Rezervare '}[r.tipPlata]||'Avans ')+(r.facturaAvansNr||'încasat, factura la contabilitate')+' · '+(r.sumaAvans?money(r.sumaAvans,r.monedaAvans)+' · ':'')+fdt(r.dataIncasare):'',r.facturaFinalaNr?'Factură finală '+r.facturaFinalaNr+' / '+fdt(r.facturaFinalaData):''].filter(Boolean).join(' · ');
  return '<div class="mcard '+(g==='todo'?'todo':won(r)?'won':g==='closed'?'dead':'')+'"><div class="mh"><div><b>'+esc(r.client||'–')+'</b><div class="mm">'+esc(r.model||'')+(r.culoare?' · '+esc(r.culoare):'')+'<br>'+esc(r.nr)+' · '+eur(+r.totalCuTVA||0)+' cu TVA'+(adm?' · '+esc(r.vanzator||''):'')+'</div></div>'+badge(k)+'</div>'+
   (facts?'<div class="mk">'+esc(facts)+'</div>':'')+(nh?'<div class="mnext'+(g==='todo'?'':' wait')+'">'+esc(nh)+'</div>':'')+'<div class="mbtns">'+b+'</div></div>'}
 function money(v,m){return (+v).toLocaleString('ro-RO',{minimumFractionDigits:2,maximumFractionDigits:2})+' '+(m||'RON')}
 function renderDet(){const r=DET,k=stg(r);const ist=(r.ist||[]);
  const when=e=>{const h=ist.filter(x=>x.etapa===e).slice(-1)[0];return h?h:null};
- const reached=e=>{if(e==='ofertata')return true;if(e==='proforma')return !!r.proformaNr;if(e==='avans')return !!r.facturaAvansNr;if(e==='alocata')return r.alocare==='Alocată'&&!!r.vin;
+ const reached=e=>{if(e==='ofertata')return true;if(e==='proforma')return !!r.proformaNr;if(e==='avans')return avOk(r);if(e==='alocata')return r.alocare==='Alocată'&&!!r.vin;
   const i=FLOW.indexOf(e),c=FLOW.indexOf(r.etapa==='negociere'?'ofertata':r.etapa);return c>=0&&i<=c};
  const dead=['pierduta','anulata'].includes(r.etapa);
  let tl='<div class="tl">'+FLOW.map((e,i)=>{const ok=reached(e)&&!(dead&&!when(e));const cur=(r.etapa===e)||(r.etapa==='negociere'&&e==='ofertata');const h=when(e);
@@ -3619,7 +3621,7 @@ function renderDet(){const r=DET,k=stg(r);const ist=(r.ist||[]);
  if(isAdm())ah+=' <button class="btn s del" id="dDel">Șterge oferta</button>';
  if(!ah)ah='<span class="hint">'+(dead||r.etapa==='finalizata'?'Oferta este închisă.':(nextHint(r)||'Nu ai acțiuni de făcut în această etapă.'))+'</span>';
  const info=[['Client',r.client+(r.cui?' · '+r.cui:'')],['Telefon',r.telefon],['Model',r.model+(r.culoare?' · '+r.culoare:'')],['Preț vehicul fără TVA',r.pretFinal?eur(+r.pretFinal)+(+r.pretMinim&&+r.pretFinal<+r.pretMinim?' (sub minimul de agent '+eur(+r.pretMinim)+' cu '+eur(r.pretMinim-r.pretFinal)+')':''):''],['Aprobare preț',r.aprobare||''],['Total cu TVA',eur(+r.totalCuTVA||0)],['Vânzător',r.vanzator],['Schimbare agent',(r.ist||[]).filter(h=>h.etapa==='transfer').map(h=>fdt(h.data)+' · '+String(h.detalii||'').replace(/^Agent schimbat: /,'')).join(' | ')],['Valabilă până la',fdt(r.valabilaPana)],
-  ['Serie (VIN)',r.vin?r.vin+(r.vinSursa&&r.vinSursa!=='Stoc DBK'?' · '+r.vinSursa.replace(/^Manual/,'introdusă manual'):''):''],['Aprobare proformă',r.etapa==='proforma'?r.proformaAprobare||'':''],['Proformă',r.proformaNr?r.proformaNr+' din '+fdt(r.proformaData)+({leasing:' · leasing',rezervare:' · rezervare'}[r.proformaTip]||''):''],['Factură avans',r.facturaAvansNr?({integral:'Plată integrală · ',rezervare:'Rezervare · '}[r.tipPlata]||'')+r.facturaAvansNr+(r.facturaAvansData?' din '+fdt(r.facturaAvansData):'')+' · încasat '+fdt(r.dataIncasare)+(r.sumaAvans?' · '+money(r.sumaAvans,r.monedaAvans):''):''],['Factură finală',r.facturaFinalaNr?r.facturaFinalaNr+' din '+fdt(r.facturaFinalaData):''],['Livrat la',fdt(r.livratLa)],['PDF ofertă',r.pdfLink?'<a href="'+esc(r.pdfLink)+'" target="_blank">deschide din Drive</a>':'']]
+  ['Serie (VIN)',r.vin?r.vin+(r.vinSursa&&r.vinSursa!=='Stoc DBK'?' · '+r.vinSursa.replace(/^Manual/,'introdusă manual'):''):''],['Aprobare proformă',r.etapa==='proforma'?r.proformaAprobare||'':''],['Proformă',r.proformaNr?r.proformaNr+' din '+fdt(r.proformaData)+({leasing:' · leasing',rezervare:' · rezervare'}[r.proformaTip]||''):''],['Factură avans',avOk(r)?({integral:'Plată integrală · ',rezervare:'Rezervare · '}[r.tipPlata]||'')+(r.facturaAvansNr?r.facturaAvansNr+(r.facturaAvansData?' din '+fdt(r.facturaAvansData):''):'în așteptare la contabilitate')+' · încasat '+fdt(r.dataIncasare)+(r.sumaAvans?' · '+money(r.sumaAvans,r.monedaAvans):''):''],['Factură finală',r.facturaFinalaNr?r.facturaFinalaNr+' din '+fdt(r.facturaFinalaData):''],['Livrat la',fdt(r.livratLa)],['PDF ofertă',r.pdfLink?'<a href="'+esc(r.pdfLink)+'" target="_blank">deschide din Drive</a>':'']]
   .filter(x=>x[1]).map(([a,b])=>'<tr><td class="hint">'+a+'</td><td>'+(a==='PDF ofertă'?b:esc(b))+'</td></tr>').join('');
  const com=isAdm()?'<div class="grid2"><div><label>Comision vânzător (EUR)</label><input id="cmV" inputmode="decimal" value="'+esc(r.comision??'')+'"></div><div><label>Plătit la data</label><input id="cmP" type="date" value="'+esc(String(r.comisionPlatit||'').slice(0,10))+'"></div><div style="grid-column:1/-1"><label>Notă</label><input id="cmN" value="'+esc(r.comisionNota||'')+'" placeholder="ex. 1% din valoarea fără TVA"></div></div><div style="display:flex;gap:10px;align-items:center;margin-top:10px"><button class="btn p" id="cmS">Salvează comisionul</button><span class="hint" id="cmM"></span></div><p class="hint">Comisionul îl vede doar vânzătorul ofertei și administratorii.</p>'
   :(r.comision!==''&&r.comision!=null?'<div class="kv"><b>'+eur(+r.comision)+'</b> · '+(r.comisionPlatit?'plătit la '+fdt(r.comisionPlatit):'de plătit')+(r.comisionNota?'<br><span class="hint">'+esc(r.comisionNota)+'</span>':'')+'</div>':'<span class="hint">Comisionul nu a fost stabilit încă.</span>');
@@ -3627,10 +3629,12 @@ function renderDet(){const r=DET,k=stg(r);const ist=(r.ist||[]);
   '<div class="dgrid"><div class="card"><div class="sect">Etape</div>'+tl+'</div><div>'+
   '<div class="card"><div class="sect">Pasul următor</div><div class="acts">'+ah+'</div><div id="actForm"></div><div class="msg" id="detMsg"></div></div>'+
   '<div class="card" style="margin-top:14px"><div class="sect">Comision</div>'+com+'</div>'+
-  '<div class="card" style="margin-top:14px"><div class="sect">Detalii</div><table class="lines">'+info+'</table></div>'+pfCard(r)+'</div></div>';
+  '<div class="card" style="margin-top:14px"><div class="sect">Detalii</div><table class="lines">'+info+'</table></div>'+incCard(r)+pfCard(r)+'</div></div>';
  document.querySelectorAll('[data-act]').forEach(b=>b.onclick=()=>actForm(b.dataset.act));
  document.querySelectorAll('#detBody [data-pfdl]').forEach(b=>b.onclick=()=>pfDownload(b.dataset.pfdl,b));
  document.querySelectorAll('#detBody [data-pfdel]').forEach(b=>b.onclick=()=>pfDelForm(b.dataset.pfdel));
+ document.querySelectorAll('#detBody [data-incdel]').forEach(b=>b.onclick=()=>incDelForm(b.dataset.incdel));
+ if($('dIncNou'))$('dIncNou').onclick=()=>incForm();
  if($('dAlloc'))$('dAlloc').onclick=()=>openAlloc(r);
  if($('dTrf'))$('dTrf').onclick=()=>trfForm(r);
  if($('dDel'))$('dDel').onclick=()=>delConfirm([r.nr],$('actForm'),async()=>{await loadRows();show('a').then(()=>{$('acount').textContent='✓ Oferta '+r.nr+' a fost ștearsă. '+$('acount').textContent})});
@@ -3662,27 +3666,70 @@ function actForm(t){const today=iso(new Date());let f='';
  if(String(t).startsWith('stg-'))return stgForm(t);
  if(t==='cerere')f='<label class="chk"><input type="checkbox" id="fConf"> Clientul a confirmat acceptarea ofertei (semnată / e-mail / comandă).</label><label>Notă (opțional)</label><input id="fNota">';
  else if(t==='avans'){const pd=String(DET.proformaData||'').slice(0,10),P=pfData(pfCur(DET));
-  f='<p class="hint" style="margin:4px 0 0">Proforma '+esc(DET.proformaNr||'')+' din '+fdt(DET.proformaData)+(P&&P.tip==='direct'?' · avans cerut <b>'+pfMoney(P.avans,P)+'</b>'+(P.avansMod==='suma'?'':' ('+P.avansPct+'%)')+(P.cant>1?' · '+P.cant+' unități':'')+' din '+pfMoney(P.gross,P):'')+(P&&P.tip==='rezervare'?' · rezervare <b>'+pfMoney(P.gross,P)+'</b>':'')+(P&&P.tip==='leasing'?' · leasing: plătește finanțatorul '+esc(P.fin.nume)+', total '+pfMoney(P.gross,P):'')+'. Treci datele din factura fiscală emisă de contabilitate și din extrasul de cont.</p>'+
-  '<div class="grid2"><div><label class="req">Ce s-a încasat</label><select id="fTip"><option value="avans">Avans</option><option value="rezervare"'+(P&&P.tip==='rezervare'?' selected':'')+'>Rezervare</option><option value="integral">Valoarea integrală</option></select></div><div><label class="req">Număr factură fiscală</label><input id="fNr" placeholder="ex. ICGP 17263"></div><div><label class="req">Data facturii</label><input id="fFd" type="date" max="'+today+'" value="'+today+'"></div><div><label class="req">Data încasării</label><input id="fDt" type="date" min="'+pd+'" max="'+today+'" value="'+today+'"></div><div><label class="req">Suma încasată</label><input id="fSum" inputmode="decimal" placeholder="ex. 25.000,00"></div><div><label class="req">Moneda</label><select id="fMon"><option value="RON">RON (lei)</option><option value="EUR">EUR</option></select></div></div><label>Notă (opțional)</label><input id="fNota">'}
- else if(t==='acte')f='<p class="hint" style="margin:4px 0 0">Treci factura fiscală finală pe produs, emisă de contabilitate.</p><div class="grid2"><div><label class="req">Număr factură finală</label><input id="fNr"></div><div><label class="req">Data facturii finale</label><input id="fDt" type="date" max="'+today+'" value="'+today+'"></div></div><label>Notă (opțional)</label><input id="fNota">';
+  const leas=P&&P.tip==='leasing',def=P?(P.tip==='direct'?P.avans:P.gross):'',defT=leas?'integral':P&&P.tip==='rezervare'?'rezervare':'avans';
+  f='<p class="hint" style="margin:4px 0 0">Proforma '+esc(DET.proformaNr||'')+' din '+fdt(DET.proformaData)+(P&&P.tip==='direct'?' · avans cerut <b>'+pfMoney(P.avans,P)+'</b>'+(P.avansMod==='suma'?'':' ('+P.avansPct+'%)')+(P.cant>1?' · '+P.cant+' unități':'')+' din '+pfMoney(P.gross,P):'')+(P&&P.tip==='rezervare'?' · rezervare <b>'+pfMoney(P.gross,P)+'</b>':'')+(leas?' · leasing: plătește finanțatorul '+esc(P.fin.nume)+', total '+pfMoney(P.gross,P):'')+'. Treci ce ți-a spus clientul sau finanțatorul. Factura fiscală o emite contabilitatea din GITS: Adina și Alex primesc e-mail imediat.</p>'+
+  '<div class="grid2"><div><label class="req">Ce s-a încasat</label><select id="fTip"><option value="avans"'+(defT==='avans'?' selected':'')+'>Avans</option><option value="rezervare"'+(defT==='rezervare'?' selected':'')+'>Rezervare</option><option value="integral"'+(defT==='integral'?' selected':'')+'>Valoarea integrală a proformei</option></select></div><div><label class="req">Data încasării</label><input id="fDt" type="date" min="'+pd+'" max="'+today+'" value="'+today+'"></div><div><label class="req">Suma încasată</label><input id="fSum" inputmode="decimal" placeholder="ex. 25.000,00" value="'+(def?String(def).replace('.',','):'')+'"></div><div><label class="req">Moneda</label><select id="fMon"><option value="RON">RON (lei)</option><option value="EUR"'+(P&&P.moneda!=='RON'?' selected':'')+'>EUR</option></select></div></div>'+
+  '<label>Cine a plătit</label><input id="fPlat" value="'+esc(leas?P.fin.nume:(DET.client||''))+'">'+opField()+'<label>Notă (opțional)</label><input id="fNota" placeholder="ex. plata a venit în contul BCR">'+(isAdm()?'<details style="margin-top:8px"><summary class="hint">Administrator: ai deja factura fiscală de avans?</summary><div class="grid2"><div><label>Număr factură fiscală</label><input id="fNr"></div><div><label>Data facturii</label><input id="fFd" type="date" max="'+today+'" value="'+today+'"></div></div></details>':'')}
+ else if(t==='acte')f='<p class="hint" style="margin:4px 0 0">Treci factura fiscală finală pe produs, emisă de contabilitate.</p><div class="grid2"><div><label class="req">Număr factură finală</label><input id="fNr" value="'+esc(DET.facturaFinalaNr||'')+'"></div><div><label class="req">Data facturii finale</label><input id="fDt" type="date" max="'+today+'" value="'+esc(String(DET.facturaFinalaData||'').slice(0,10)||today)+'"></div></div><label>Notă (opțional)</label><input id="fNota">';
  else if(t==='pierduta')f='<label class="req">Motivul refuzului</label><select id="fMot"><option value="">Alege…</option>'+MOTIVE.map(m=>'<option>'+m+'</option>').join('')+'</select><label>Detalii (opțional)</label><input id="fNota" placeholder="ex. preț concurență, model ales">';
  else if(t==='anulata')f='<label class="req">Motivul anulării</label><input id="fMot"><label>Notă (opțional)</label><input id="fNota">';
  else if(t==='finalizata')f='<label class="req">Data livrării</label><input id="fDt" type="date" max="'+today+'" value="'+today+'"><label>Notă (opțional)</label><input id="fNota" placeholder="ex. proces-verbal predare nr.">';
  else f='<label>Notă (opțional)</label><input id="fNota">';
  $('actForm').innerHTML='<div class="aform"><b>'+esc(ACT[t]||ET[t].l)+'</b>'+f+'<div style="display:flex;gap:10px;margin-top:10px"><button class="btn p" id="fOk">Confirmă</button><button class="btn s" id="fNo">Renunță</button></div></div>';
  $('fNo').onclick=()=>{$('actForm').innerHTML=''};
- $('fOk').onclick=()=>{const v=id=>($(id)?$(id).value.trim():'');const d={nota:v('fNota')};const m=$('detMsg');m.style.color='var(--acc)';
+ $('fOk').onclick=async()=>{const v=id=>($(id)?$(id).value.trim():'');const d={nota:v('fNota')};const m=$('detMsg');m.style.color='var(--acc)';
   if(t==='cerere'&&!$('fConf').checked){m.textContent='Bifează confirmarea clientului.';return}
   if(t==='acte'){d.facturaFinalaNr=v('fNr');d.facturaFinalaData=v('fDt');if(!d.facturaFinalaNr||!d.facturaFinalaData){m.textContent='Completează numărul și data facturii finale.';return}}
-  if(t==='avans'){d.tipPlata=v('fTip');d.facturaAvansNr=v('fNr');d.facturaAvansData=v('fFd');d.dataIncasare=v('fDt');d.monedaAvans=v('fMon');const raw=v('fSum').replace(/\s/g,'');d.sumaAvans=raw.includes(',')?raw.replace(/\./g,'').replace(',','.'):raw;
-   if(!d.facturaAvansNr||!d.facturaAvansData||!d.dataIncasare||!d.sumaAvans){m.textContent='Completează numărul și data facturii fiscale, data încasării și suma încasată.';return}
+  if(t==='avans'){d.tipPlata=v('fTip');d.facturaAvansNr=v('fNr');d.facturaAvansData=v('fFd');d.dataIncasare=v('fDt');d.monedaAvans=v('fMon');d.platitor=v('fPlat');d.sumaAvans=numIn(v('fSum'));
+   if(!d.dataIncasare||!d.sumaAvans){m.textContent='Completează data încasării și suma încasată.';return}
    if(!(+d.sumaAvans>0)){m.textContent='Suma încasată trebuie să fie un număr mai mare ca zero.';return}
-   const pd=String(DET.proformaData||'').slice(0,10);if(pd&&d.dataIncasare<pd){m.textContent='Data încasării nu poate fi înaintea datei proformei.';return}}
+   const pd=String(DET.proformaData||'').slice(0,10);if(pd&&d.dataIncasare<pd){m.textContent='Data încasării nu poate fi înaintea datei proformei.';return}
+   try{m.style.color='var(--mut)';m.textContent='Se pregătește copia OP…';d.op=await opRead()}catch(e){m.style.color='var(--acc)';m.textContent=e.message;return}}
   if(t==='pierduta'||t==='anulata'){d.motiv=v('fMot');if(!d.motiv){m.textContent='Completează motivul.';return}}
   if(t==='finalizata')d.data=v('fDt');
-  doAct(()=>STORE.etapa(DET.nr,t,d),t==='avans'?'✓ Încasarea a fost salvată. Administratorii au primit e-mail ca să aloce seria.':'✓ Oferta a trecut în etapa „'+ET[t].l+'”.')}}
+  doAct(()=>STORE.etapa(DET.nr,t,d),t==='avans'?'✓ Încasarea a fost raportată. Adina și Alex au primit e-mail să emită factura fiscală din GITS; primești e-mail când e emisă.':'✓ Oferta a trecut în etapa „'+ET[t].l+'”.')}}
 async function doAct(fn,okMsg){const m=$('detMsg');m.style.color='var(--mut)';m.textContent='Se salvează…';
  try{await fn();await reloadDet();$('detMsg').style.color='var(--ok)';$('detMsg').textContent=okMsg}catch(e){m.style.color='var(--acc)';m.textContent=e.message}}
+/* ===== încasări raportate de vânzător → factura fiscală din GITS (o confirmă contabilitatea din link-ul din e-mail) ===== */
+const INC_TIP={avans:'Avans',rezervare:'Rezervare',integral:'Valoarea integrală',rest:'Restul de plată'};
+const incOf=r=>{try{const a=JSON.parse(r.incasari||'[]');return Array.isArray(a)?a:[]}catch(e){return[]}};
+const numIn=x=>{const raw=String(x||'').replace(/\s/g,'');return raw.includes(',')?raw.replace(/\./g,'').replace(',','.'):raw};
+const incPoate=r=>(r.vanzatorUser===AUTH.me.user||isAdm())&&(['avans','incarcat','acte','pdi'].includes(r.etapa)||(r.etapa==='alocata'&&avOk(r)));
+const opField=()=>'<label>Copie OP / dovada plății (opțional)</label><input id="fOp" type="file" accept="image/*,application/pdf"><p class="hint" style="margin:2px 0 0">Poză sau PDF. Contabilitatea primește link-ul în e-mail.</p>';
+/* citește copia OP: pozele se micșorează (max. 1600 px, JPEG), PDF-ul pleacă așa cum e (max. 8 MB) */
+async function opRead(){const inp=$('fOp');const f=inp&&inp.files&&inp.files[0];if(!f)return null;
+ const b64=bl=>new Promise((ok,ko)=>{const rd=new FileReader();rd.onload=()=>ok(String(rd.result).split(',')[1]);rd.onerror=()=>ko(new Error('Fișierul nu a putut fi citit'));rd.readAsDataURL(bl)});
+ if(f.type==='application/pdf'){if(f.size>8*1024*1024)throw new Error('PDF-ul OP este prea mare (maxim 8 MB).');return {b64:await b64(f),mime:'application/pdf',name:f.name}}
+ if(!/^image\//.test(f.type))throw new Error('Copia OP trebuie să fie poză sau PDF.');
+ try{const url=URL.createObjectURL(f);const im=await new Promise((ok,ko)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=ko;i.src=url});
+  const k=Math.min(1,1600/Math.max(im.naturalWidth,im.naturalHeight));const c=document.createElement('canvas');c.width=Math.round(im.naturalWidth*k);c.height=Math.round(im.naturalHeight*k);
+  const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(url);
+  return {b64:c.toDataURL('image/jpeg',.82).split(',')[1],mime:'image/jpeg',name:f.name}}
+ catch(e){if(f.size>8*1024*1024)throw new Error('Poza OP este prea mare (maxim 8 MB).');return {b64:await b64(f),mime:f.type||'image/jpeg',name:f.name}}}
+function incCard(r){const L=incOf(r);const nou=incPoate(r);if(!L.length&&!nou)return '';
+ const rows=L.map(e=>{const st=e.anulat?'<span class="al al-c">Anulată</span>':e.fact?'<span class="al al-a">'+(e.fact.tip==='finala'?'Factură finală ':'Factură avans ')+esc(e.fact.nr)+'</span>':'<span class="al al-c">Factura: la contabilitate</span>';
+  const can=!e.anulat&&!e.fact&&(r.vanzatorUser===AUTH.me.user||isAdm());
+  return '<tr><td><b>'+esc(INC_TIP[e.tip]||e.tip)+' · '+money(e.suma,e.moneda)+'</b><br><span class="hint">încasat '+fdt(e.data)+(e.platitor?' · '+esc(e.platitor):'')+' · raportat de '+esc(e.de)+(e.opLink?' · <a href="'+esc(e.opLink)+'" target="_blank">copia OP</a>':'')+(e.fact?' · factura din '+fdt(e.fact.data)+' ('+esc(e.fact.de)+')':'')+(e.anulat?' · anulată: '+esc(e.anulat.motiv):'')+'</span></td><td>'+st+'</td><td style="text-align:right">'+(can?'<button class="btn s" style="padding:6px 10px" data-incdel="'+esc(e.id)+'">Anulează</button>':'')+'</td></tr>'}).join('');
+ return '<div class="card" style="margin-top:14px"><div class="sect">Încasări și facturi fiscale</div>'+(rows?'<table class="lines" style="width:100%">'+rows+'</table>':'')+
+  '<p class="hint" style="margin:8px 0 0">Factura fiscală o emite contabilitatea din GITS, după e-mailul trimis la raportarea încasării.</p>'+(nou?'<div style="margin-top:10px"><button class="btn s" id="dIncNou">Raportează altă încasare (ex. restul de plată)</button></div>':'')+'</div>'}
+function incForm(){const r=DET,today=iso(new Date()),pd=String(r.proformaData||'').slice(0,10),P=pfData(pfCur(r)),leas=P&&P.tip==='leasing';
+ $('actForm').innerHTML='<div class="aform"><b>Raportează o încasare nouă</b><p class="hint" style="margin:4px 0 0">Pentru plăți venite după avans. Adina și Alex primesc e-mail să emită factura fiscală din GITS.</p>'+
+  '<div class="grid2"><div><label class="req">Ce s-a încasat</label><select id="iTip"><option value="rest">Restul de plată (factură finală)</option><option value="avans">Încă un avans</option></select></div><div><label class="req">Data încasării</label><input id="iDt" type="date" min="'+pd+'" max="'+today+'" value="'+today+'"></div><div><label class="req">Suma încasată</label><input id="iSum" inputmode="decimal" placeholder="ex. 25.000,00"></div><div><label class="req">Moneda</label><select id="iMon"><option value="RON">RON (lei)</option><option value="EUR"'+(P&&P.moneda!=='RON'?' selected':'')+'>EUR</option></select></div></div>'+
+  '<label>Cine a plătit</label><input id="fPlat" value="'+esc(leas?P.fin.nume:(r.client||''))+'">'+opField()+'<label>Notă (opțional)</label><input id="fNota">'+
+  '<div style="display:flex;gap:10px;margin-top:10px"><button class="btn p" id="iOk">Raportează încasarea</button><button class="btn s" id="fNo">Renunță</button></div></div>';
+ $('fNo').onclick=()=>{$('actForm').innerHTML=''};
+ $('iOk').onclick=async()=>{const m=$('detMsg'),v=id=>$(id).value.trim();m.style.color='var(--acc)';
+  const d={tip:v('iTip'),data:v('iDt'),suma:numIn(v('iSum')),moneda:v('iMon'),platitor:v('fPlat'),nota:v('fNota')};
+  if(!d.data||!(+d.suma>0)){m.textContent='Completează data încasării și o sumă mai mare ca zero.';return}
+  if(pd&&d.data<pd){m.textContent='Data încasării nu poate fi înaintea datei proformei.';return}
+  try{m.style.color='var(--mut)';m.textContent='Se pregătește copia OP…';d.op=await opRead()}catch(e){m.style.color='var(--acc)';m.textContent=e.message;return}
+  $('iOk').disabled=true;doAct(()=>STORE.call({action:'incasare',nr:r.nr,d}),'✓ Încasarea a fost raportată. Adina și Alex au primit e-mail să emită factura fiscală din GITS.')};
+ const f=$('actForm');if(f&&f.scrollIntoView)f.scrollIntoView({behavior:'smooth',block:'center'})}
+function incDelForm(id){const r=DET,L=incOf(r),e=L.find(x=>x.id===id);if(!e)return;const act=L.filter(x=>!x.anulat),prim=act[0]&&act[0].id===id;
+ $('actForm').innerHTML='<div class="aform" style="border-color:#e6b0aa;background:#fdf6f5"><b>Anulezi raportarea: '+esc(INC_TIP[e.tip])+' '+money(e.suma,e.moneda)+' din '+fdt(e.data)+'?</b><p class="hint" style="margin:6px 0">Adina și Alex primesc e-mail să NU emită factura.'+(prim?' Oferta revine la „Proformă emisă – așteaptă avansul”.':'')+'</p><label class="req">Motiv</label><input id="incDelM" placeholder="ex. suma greșită, plata nu a intrat încă"><div style="display:flex;gap:10px;margin-top:10px"><button class="btn s del" id="incDelOk">Anulează raportarea</button><button class="btn s" id="fNo">Renunță</button></div></div>';
+ $('fNo').onclick=()=>{$('actForm').innerHTML=''};
+ $('incDelOk').onclick=()=>{const mo=$('incDelM').value.trim();if(mo.length<3){$('detMsg').style.color='var(--acc)';$('detMsg').textContent='Scrie motivul anulării.';return}doAct(()=>STORE.call({action:'incasareAnuleaza',nr:r.nr,id,motiv:mo}),'✓ Raportarea a fost anulată. Contabilitatea a primit e-mail.')};
+ const f=$('actForm');if(f&&f.scrollIntoView)f.scrollIntoView({behavior:'smooth',block:'center'})}
 async function reloadDet(){const nr=DET.nr;ROWS=await STORE.list();DET=ROWS.find(x=>x.nr===nr);if(DET)renderDet()}
 $('reqAlloc').onclick=async()=>{if(!OFNO)return;await loadRows();const r=ROWS.find(x=>x.nr===OFNO);if(r)openDet(r.nr,'proforma')};
 
