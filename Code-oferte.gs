@@ -34,7 +34,7 @@ const COLS = ['nr','data','valabilaPana','vanzator','client','cui','telefon','em
   'comision','comisionNota','comisionPlatit','livratLa','pdfLink','emailOferta','payload',
   'pretMinim','pretAprobat','aprobare','sumaAvans','monedaAvans',
   'facturaAvansData','tipPlata','facturaFinalaNr','facturaFinalaData','proformaTip','proformaAmanata','proformaAlerta',
-  'vinSursa','proformaAprobare','proformaAprobataLa','incasari'];
+  'vinSursa','proformaAprobare','proformaAprobataLa','incasari','unitati','vinuri'];
 // Facturi proforme (fila „Proforme”): numerotare continuă în seria ICG-PF, datele complete ale fiecărei proforme în payload
 const PROF = 'Proforme', PF_SERIE = 'ICG-PF';
 const PFCOLS = ['numar','serie','nr','data','ofertaNr','stare','tip','cumparator','cui','utilizator','vanzator','emitent',
@@ -207,7 +207,7 @@ function doPost(e) {
       if (req.action === 'verificaClient') return out({ ok: true, alte: alteOferteClient_(me, req.c || {}) });
       if (req.action === 'save')      return out(Object.assign({ ok: true }, save_(me, req.rec, req)));
       if (req.action === 'etapa')     return out(Object.assign({ ok: true }, etapa_(me, req.nr, req.etapa, req.date || {})));
-      if (req.action === 'aloc')      return out(Object.assign({ ok: true }, aloc_(me, req.nr, req.vin, req.manual, req.nota)));
+      if (req.action === 'aloc')      return out(Object.assign({ ok: true }, aloc_(me, req.nr, req.vin, req.manual, req.nota, req.scoate, req.unitati)));
       if (req.action === 'proforma')  return out(Object.assign({ ok: true }, proforma_(me, req.nr, req.d || {}, req.modifica)));
       if (req.action === 'proformaPdf') return out(Object.assign({ ok: true }, proformaPdf_(me, req.numar, req.pdf, req.pdfName, req.modificat)));
       if (req.action === 'cerereSerie') return out(Object.assign({ ok: true }, cerereSerie_(me, req.nr)));
@@ -258,7 +258,7 @@ function visible_(me, r) {
   if (me.rol === 'operator') return ['avans','incarcat','acte','pdi'].indexOf(r.etapa) >= 0 || (r.etapa === 'alocata' && avOk_(r));
   return false;
 }
-function hist_(nr, et, de, det) { tab_(HIST, HCOLS, false).appendRow([nowIso(), nr, et, (ET[et] || {}).l || ({ transfer: 'Schimbare agent', incasare: 'Încasare raportată', factura: 'Factură fiscală emisă' }[et]) || et, de, det || '']); }
+function hist_(nr, et, de, det) { tab_(HIST, HCOLS, false).appendRow([nowIso(), nr, et, (ET[et] || {}).l || ({ transfer: 'Schimbare agent', incasare: 'Încasare raportată', factura: 'Factură fiscală emisă', alocare: 'Alocare serii' }[et]) || et, de, det || '']); }
 function list_(me) {
   const rows = rowsAll_().rows.filter(r => visible_(me, r));
   const nrs = {}; rows.forEach(r => nrs[r.nr] = true);
@@ -275,7 +275,7 @@ function getRow_(nr) { const a = rowsAll_(); const r = a.rows.find(x => String(x
 const KEEP = ['vanzator','emailVanzator','vanzatorUser','status','etapa','etapaLa','motiv','alocare','vin','alocatDe','alocatLa','notificat','feedback','pretAprobat','aprobare',
   'proformaNr','proformaData','facturaAvansNr','dataIncasare','comision','comisionNota','comisionPlatit','livratLa','pdfLink','emailOferta','data','valabilaPana',
   'sumaAvans','monedaAvans','facturaAvansData','tipPlata','facturaFinalaNr','facturaFinalaData','proformaTip','proformaAmanata','proformaAlerta',
-  'vinSursa','proformaAprobare','proformaAprobataLa','incasari'];
+  'vinSursa','proformaAprobare','proformaAprobataLa','incasari','unitati','vinuri'];
 function save_(me, rec, req) {
   const a = rowsAll_(); const cur = a.rows.find(x => String(x.nr) === String(rec.nr));
   const o = {};
@@ -380,52 +380,93 @@ function etapa_(me, nr, t, d) {
     det = ({ integral: 'Plată integrală încasată', rezervare: 'Rezervare încasată' }[r.tipPlata] || 'Avans încasat') + ' ' + fdt_(r.dataIncasare) + ', suma ' + r.sumaAvans.toLocaleString('ro-RO', { minimumFractionDigits: 2 }) + ' ' + mon +
       (incNou.platitor ? ', plătit de ' + incNou.platitor : '') + (incNou.opLink ? ' · cu copie OP' : '') + (r.facturaAvansNr ? ' · factură ' + r.facturaAvansNr : ' · factura fiscală: la contabilitate') + (det ? ' · ' + det : '');
     pfStare_(r.nr, 'Încasată');
-    if (r.vin && r.alocare === 'Alocată') final = 'alocata'; // seria a fost alocată deja (ex. leasing): comanda merge direct spre livrare
+    const na = vinsOf_(r).length; if (na && na >= unitati_(r)) final = 'alocata'; // seriile sunt deja alocate pentru toate unitățile (ex. leasing): comanda merge direct spre livrare
   }
   if (t === 'acte') { r.facturaFinalaNr = String(d.facturaFinalaNr).trim(); r.facturaFinalaData = d.facturaFinalaData; det = 'Factură finală ' + r.facturaFinalaNr + ' din ' + fdt_(r.facturaFinalaData) + (det ? ' · ' + det : ''); }
   if (t === 'cerere') r.alocare = 'Cerută';
   if (t === 'negociere' && String(r.valabilaPana) < azi()) { const x = new Date(); x.setDate(x.getDate() + 7); r.valabilaPana = Utilities.formatDate(x, 'Europe/Bucharest', 'yyyy-MM-dd'); r.notificat = ''; }
   if (t === 'pierduta' || t === 'anulata') {
     r.motiv = String(d.motiv).trim(); det = r.motiv + (det ? ' · ' + det : '');
-    if (r.vin) { det += ' · seria ' + r.vin + ' eliberată'; r.alocare = ''; r.vin = ''; }
+    if (r.vin) { det += ' · ' + (vinsOf_(r).length > 1 ? 'seriile ' : 'seria ') + r.vin + ' eliberat' + (vinsOf_(r).length > 1 ? 'e' : 'ă'); setVins_(r, []); }
     if (pfStare_(r.nr, 'Anulată – ' + r.motiv)) det += ' · proforma ' + r.proformaNr + ' anulată';
   }
   if (t === 'finalizata') r.livratLa = d.data && validDate_(d.data) ? d.data : azi();
   r.etapa = final; r.status = ET[final].l; r.etapaLa = nowIso(); r.actualizat = nowIso();
   writeRow_(g.sh, r); hist_(r.nr, t, me.nume, det);
-  if (final !== t) hist_(r.nr, final, me.nume, 'Seria ' + r.vin + ' era deja alocată – comanda trece spre livrare');
+  if (final !== t) hist_(r.nr, final, me.nume, (vinsOf_(r).length > 1 ? 'Seriile ' + r.vin + ' erau deja alocate' : 'Seria ' + r.vin + ' era deja alocată') + ' – comanda trece spre livrare');
   if (incNou) incMail_(r, incNou, me, final); else notify_(t, r, me, det);
   return { etapa: final };
 }
-function aloc_(me, nr, vin, manual, nota) {
+/* ---------------- serii (VIN) ---------------- */
+// O ofertă poate avea mai multe serii (ex. proformă / avans pentru 4 unități, deși oferta e pentru una).
+// „vinuri” = JSON [{vin, sursa, de, la}]; „vin” = seriile despărțite prin virgulă (pentru afișare și căutare).
+// „unitati” = câte serii trebuie alocate (implicit numărul de unități de pe proforma curentă, altfel 1); îl poate schimba administratorul.
+const ALOC_ET = ['ofertata','negociere','cerere','alocata','proforma','avans','incarcat','acte','pdi'];
+function vinsOf_(r) {
+  try { const a = JSON.parse(r.vinuri || '[]'); if (Array.isArray(a) && a.length) return a; } catch (e) {}
+  return r.vin && r.alocare === 'Alocată' ? String(r.vin).split(/[\s,;]+/).filter(Boolean).map(v => ({ vin: v, sursa: r.vinSursa || '', de: r.alocatDe || '', la: r.alocatLa || '' })) : [];
+}
+function setVins_(r, a) {
+  r.vinuri = a.length ? JSON.stringify(a) : ''; r.vin = a.map(x => x.vin).join(', ');
+  r.vinSursa = a.filter((x, i) => a.findIndex(y => y.sursa === x.sursa) === i).map(x => x.sursa).join(' / ');
+  r.alocare = a.length ? 'Alocată' : ''; const l = a[a.length - 1] || {}; r.alocatDe = l.de || ''; r.alocatLa = l.la || '';
+}
+function pfCant_(r) {
+  if (!r.proformaNr) return 1;
+  const p = proformeAll_().find(x => x.numar === r.proformaNr);
+  try { return Math.max(1, parseInt(JSON.parse(p.payload || '{}').cant, 10) || 1); } catch (e) { return 1; }
+}
+function unitati_(r) { return Math.max(1, parseInt(r.unitati, 10) || pfCant_(r)); }
+// vin: seria de adăugat; scoate: seria de eliberat; fără vin/scoate/unitati: se eliberează toate seriile; unitati: câte serii trebuie alocate
+function aloc_(me, nr, vin, manual, nota, scoate, unitati) {
   if (me.rol !== 'admin') throw new Error('Doar administratorii pot aloca serii');
   const g = getRow_(nr); const r = g.r;
-  vin = String(vin || '').replace(/\s/g, '').toUpperCase();
-  // serie introdusă manual (din afara Stoc DBK): VIN de 17 caractere, fără I, O, Q
-  if (vin && manual && !/^[A-HJ-NPR-Z0-9]{17}$/.test(vin)) throw new Error('Seria (VIN) trebuie să aibă 17 caractere: litere și cifre, fără I, O și Q');
-  if (vin) {
-    if (['ofertata','negociere','cerere','alocata','proforma','avans'].indexOf(r.etapa) < 0) throw new Error('Oferta este în etapa „' + ET[r.etapa].l + '” – seria nu mai poate fi schimbată de aici');
-    const other = g.all.find(x => x.vin === vin && x.alocare === 'Alocată' && String(x.nr) !== String(nr) && ['pierduta','anulata'].indexOf(x.etapa) < 0);
-    if (other) throw new Error('Seria ' + vin + ' este deja alocată pe oferta ' + other.nr);
-    r.alocare = 'Alocată'; r.vin = vin; r.alocatDe = me.nume; r.alocatLa = nowIso();
-    r.vinSursa = manual ? 'Manual' + (str_(nota, 200) ? ' – ' + str_(nota, 200) : '') : 'Stoc DBK';
-    // în etapa proformă (ex. leasing, unde finanțatorul cere VIN-ul) seria se rezervă, iar oferta rămâne în așteptarea avansului
-    if (r.etapa !== 'proforma') { r.etapa = 'alocata'; r.status = ET.alocata.l; r.etapaLa = nowIso(); }
-    r.actualizat = nowIso();
-    const det = 'Seria ' + vin + (manual ? ' (introdusă manual' + (str_(nota, 200) ? ': ' + str_(nota, 200) : '') + ')' : '');
-    writeRow_(g.sh, r); hist_(nr, 'alocata', me.nume, det);
-    notify_('alocata', r, me, det);
-  } else {
-    if (!(r.etapa === 'alocata' || (r.etapa === 'proforma' && r.vin))) throw new Error('Alocarea se poate anula doar cât oferta este în etapa „Serie alocată” sau „Proformă emisă”');
-    const old = r.vin; r.vin = ''; r.alocatDe = ''; r.alocatLa = ''; r.vinSursa = '';
-    if (r.etapa === 'alocata') {
-      const back = avOk_(r) ? 'avans' : 'cerere';
-      r.alocare = back === 'cerere' ? 'Cerută' : ''; r.etapa = back; r.status = ET[back].l; r.etapaLa = nowIso();
-    } else r.alocare = '';
-    r.actualizat = nowIso();
-    writeRow_(g.sh, r); hist_(nr, r.etapa, me.nume, 'Alocare anulată (seria ' + old + ' eliberată)');
+  if (ALOC_ET.indexOf(r.etapa) < 0) throw new Error('Oferta este în etapa „' + ET[r.etapa].l + '” – seriile nu mai pot fi schimbate');
+  let a = vinsOf_(r); const dets = []; let adaugat = false;
+  const areU = unitati != null && String(unitati) !== '';
+  if (areU) {
+    const u = parseInt(unitati, 10);
+    if (!(u >= 1 && u <= 50)) throw new Error('Numărul de unități trebuie să fie între 1 și 50');
+    if (u < a.length) throw new Error('Sunt deja ' + a.length + ' serii alocate. Eliberează întâi seriile în plus.');
+    if (u !== unitati_(r)) { r.unitati = u; dets.push('Unități de alocat: ' + u); }
   }
-  return {};
+  vin = String(vin || '').replace(/\s/g, '').toUpperCase(); scoate = String(scoate || '').replace(/\s/g, '').toUpperCase();
+  if (vin) {
+    // serie introdusă manual (din afara Stoc DBK): VIN de 17 caractere, fără I, O, Q
+    if (manual && !/^[A-HJ-NPR-Z0-9]{17}$/.test(vin)) throw new Error('Seria (VIN) trebuie să aibă 17 caractere: litere și cifre, fără I, O și Q');
+    if (a.some(x => x.vin === vin)) throw new Error('Seria ' + vin + ' este deja alocată pe această ofertă');
+    const other = g.all.find(x => String(x.nr) !== String(nr) && ['pierduta','anulata'].indexOf(x.etapa) < 0 && vinsOf_(x).some(y => y.vin === vin));
+    if (other) throw new Error('Seria ' + vin + ' este deja alocată pe oferta ' + other.nr);
+    const U = unitati_(r); let inloc = '';
+    if (a.length >= U) {
+      if (U === 1) { inloc = a[0].vin; a = []; }
+      else throw new Error('Toate cele ' + U + ' unități au deja serie. Eliberează o serie sau mărește numărul de unități.');
+    }
+    const n = str_(nota, 200);
+    a.push({ vin: vin, sursa: manual ? 'Manual' + (n ? ' – ' + n : '') : 'Stoc DBK', de: me.nume, la: nowIso() });
+    dets.push('Seria ' + vin + (manual ? ' (introdusă manual' + (n ? ': ' + n : '') + ')' : '') + (inloc ? ' – înlocuiește ' + inloc : '') + (U > 1 ? ' · ' + a.length + '/' + U + ' unități cu serie' : ''));
+    adaugat = true;
+  } else if (scoate) {
+    if (!a.some(x => x.vin === scoate)) throw new Error('Seria ' + scoate + ' nu este alocată pe această ofertă');
+    a = a.filter(x => x.vin !== scoate); dets.push('Seria ' + scoate + ' eliberată');
+  } else if (!areU) {
+    if (!a.length) throw new Error('Oferta nu are serie alocată');
+    dets.push('Alocare anulată (' + (a.length > 1 ? 'seriile ' : 'seria ') + a.map(x => x.vin).join(', ') + ' eliberat' + (a.length > 1 ? 'e' : 'ă') + ')'); a = [];
+  }
+  if (!dets.length) return { etapa: r.etapa, alocate: a.length, unitati: unitati_(r) };
+  setVins_(r, a);
+  const U = unitati_(r), n = a.length, prev = r.etapa;
+  let nou = prev;
+  if (avOk_(r) && (prev === 'avans' || prev === 'alocata')) nou = n >= U ? 'alocata' : 'avans'; // avans încasat: comanda merge spre livrare doar când toate unitățile au serie
+  else if (['ofertata','negociere','cerere'].indexOf(prev) >= 0 && n) nou = 'alocata';
+  else if (prev === 'alocata' && !avOk_(r) && !n) { nou = 'cerere'; r.alocare = 'Cerută'; }
+  // în etapa proformă (ex. leasing) seriile se rezervă, iar oferta rămâne în așteptarea avansului; după încărcare etapa nu se schimbă
+  if (nou !== prev) { r.etapa = nou; r.status = ET[nou].l; r.etapaLa = nowIso(); }
+  r.actualizat = nowIso();
+  const det = dets.join(' · ') + (U > 1 && !adaugat ? ' · ' + n + '/' + U + ' unități cu serie' : '');
+  writeRow_(g.sh, r); hist_(nr, adaugat ? 'alocata' : areU && !scoate ? 'alocare' : r.etapa, me.nume, det);
+  if (adaugat && n >= U) notify_('alocata', r, me, det); // vânzătorul primește e-mail când toate unitățile au serie
+  return { etapa: r.etapa, alocate: n, unitati: U };
 }
 
 /* ---------------- facturi proforme ---------------- */
@@ -792,27 +833,29 @@ function telefon_(me, tel) {
 }
 
 /* ---------------- e-mailuri ---------------- */
-function mail_(to, subj, html, cc) {
+function mail_(to, subj, html, cc, att) {
   if (!to) return;
   const opt = { htmlBody: '<div style="font-family:Arial,sans-serif;font-size:14px;color:#222">' + html +
     '<p style="margin-top:18px"><a href="' + APP_URL + '" style="background:#3A4759;color:#fff;padding:9px 14px;border-radius:6px;text-decoration:none">Deschide aplicația de ofertare</a></p>' +
     '<p style="color:#888;font-size:12px">Inter Cargo Grup · Foton by Inter Cargo</p></div>', name: SENDER };
   if (cc) opt.cc = cc;
+  if (att && att.length) opt.attachments = att;
   try { MailApp.sendEmail(to, subj, html.replace(/<[^>]+>/g, ' '), opt); } catch (e) { Logger.log('mail: ' + e); }
 }
 function rez_(r) {
   const rand = (k, v) => v ? '<tr><td style="padding:3px 12px 3px 0;color:#666">' + k + '</td><td style="padding:3px 0"><b>' + esc_(v) + '</b></td></tr>' : '';
   return '<table style="border-collapse:collapse">' + rand('Nr. ofertă', r.nr) + rand('Vânzător', r.vanzator) + rand('Client', r.client) + rand('Model', r.model) +
-    rand('Culoare', r.culoare) + rand('Serie (VIN)', r.vin) + rand('Total cu TVA', eur_(r.totalCuTVA)) + rand('Etapă', ET[r.etapa] ? ET[r.etapa].l : r.status) + '</table>';
+    rand('Culoare', r.culoare) + rand(vinsOf_(r).length > 1 ? 'Serii (VIN)' : 'Serie (VIN)', r.vin) + rand('Total cu TVA', eur_(r.totalCuTVA)) + rand('Etapă', ET[r.etapa] ? ET[r.etapa].l : r.status) + '</table>';
 }
 function notify_(t, r, by, det) {
   const adm = OFERTA_NOUA_CATRE, vz = r.emailVanzator; const cl = r.client || '';
   const L = ET[t].l;
   if (t === 'cerere') mail_(adm, 'Cerere alocare serie – ' + r.vanzator + ' – ' + cl, '<p>Clientul a acceptat oferta. Vânzătorul cere alocarea unei serii din Stoc DBK.' + (det ? ' ' + esc_(det) : '') + '</p><p>Alocă seria: aplicație → Arhivă → oferta → Etape → „Alocă serie”. După alocare, vânzătorul primește e-mail să emită proforma.</p>' + rez_(r));
   else if (t === 'alocata') {
-    if (r.etapa === 'proforma') mail_(vz, 'Serie alocată ' + r.vin + ' – ' + cl, '<p>Seria <b>' + esc_(r.vin) + '</b> a fost rezervată pe oferta ta. Dacă finanțatorul sau clientul are nevoie de VIN pe proformă, apasă în aplicație „Reemite proforma”.</p>' + rez_(r));
-    else if (avOk_(r)) mail_(vz, 'Serie alocată ' + r.vin + ' – ' + cl, '<p>Seria <b>' + esc_(r.vin) + '</b> a fost alocată pe comanda clientului tău. Comanda merge mai departe spre livrare.</p>' + rez_(r));
-    else mail_(vz, 'Serie alocată ' + r.vin + ' – ' + cl + ': emite proforma', '<p>Seria <b>' + esc_(r.vin) + '</b> a fost alocată pe oferta ta. Pasul următor: emite factura proformă din aplicație.</p>' + rez_(r));
+    const m = vinsOf_(r).length > 1, ser = m ? 'Seriile <b>' + esc_(r.vin) + '</b> au fost ' : 'Seria <b>' + esc_(r.vin) + '</b> a fost ', sub = (m ? 'Serii alocate (' + vinsOf_(r).length + ' unități) ' : 'Serie alocată ') + r.vin + ' – ' + cl;
+    if (r.etapa === 'proforma') mail_(vz, sub, '<p>' + ser + (m ? 'rezervate' : 'rezervată') + ' pe oferta ta. Dacă finanțatorul sau clientul are nevoie de VIN pe proformă, apasă în aplicație „Reemite proforma”.</p>' + rez_(r));
+    else if (avOk_(r)) mail_(vz, sub, '<p>' + ser + (m ? 'alocate' : 'alocată') + ' pe comanda clientului tău.' + (r.etapa === 'alocata' ? ' Comanda merge mai departe spre livrare.' : '') + '</p>' + rez_(r));
+    else mail_(vz, sub + ': emite proforma', '<p>' + ser + (m ? 'alocate' : 'alocată') + ' pe oferta ta. Pasul următor: emite factura proformă din aplicație.</p>' + rez_(r));
   }
   // „avans”: e-mailul către contabilitate + administratori îl trimite incMail_()
   else if (['incarcat','acte','pdi','finalizata'].indexOf(t) >= 0) mail_(vz, L + ' – ' + cl + ' (' + r.nr + ')', '<p>Comanda clientului tău a trecut în etapa <b>' + esc_(L) + '</b>.' + (det ? ' ' + esc_(det) : '') + '</p>' + rez_(r));
@@ -1043,21 +1086,32 @@ function incLink_(r, e) {
 function incMail_(r, e, me, etapa, memZile) {
   const p = proformeAll_().find(x => x.numar === (e.proforma || r.proformaNr)) || {};
   const leas = p.tip === 'leasing';
+  let P = {}; try { P = JSON.parse(p.payload || '{}'); } catch (x) {}
+  const cant = Math.max(1, parseInt(P.cant, 10) || 1), U = unitati_(r), nV = vinsOf_(r).length;
+  const pf = pfFisier_(p); // proforma: atașată la e-mail + link de vizualizare
   const ce = { avans: 'a încasat avansul', rezervare: 'a încasat rezervarea', integral: 'a încasat valoarea integrală a', rest: 'a încasat restul de plată pentru' }[e.tip];
   const zl = n => n === 1 ? '1 zi lucrătoare' : n + ' zile lucrătoare';
   const subj = (memZile ? 'MEMENTO (' + zl(memZile) + '): ' : '') + '[' + { avans: 'Avans încasat', rezervare: 'Rezervare încasată', integral: 'Încasare integrală', rest: 'Rest de plată încasat' }[e.tip] + '] Proforma ' + (e.proforma || r.proformaNr) + ' – ' + (leas ? p.cumparator : r.client) + ' – ' + bani_(e.suma, e.moneda);
   const rand = (k, v) => v ? '<tr><td style="padding:3px 12px 3px 0;color:#666">' + k + '</td><td style="padding:3px 0"><b>' + v + '</b></td></tr>' : '';
   const tab = '<table style="border-collapse:collapse">' + rand('Vânzător', esc_(r.vanzator)) + rand('Proformă', esc_(e.proforma || r.proformaNr) + (r.proformaData ? ' din ' + fdt_(r.proformaData) : '') + (leas ? ' (leasing)' : '')) +
     rand(leas ? 'Cumpărător (finanțator)' : 'Client', esc_(leas ? p.cumparator : r.client)) + rand(leas ? 'Utilizator' : '', leas ? esc_(r.client) : '') +
-    rand('Total proformă cu TVA', p.totalCuTVA ? esc_(bani_(p.totalCuTVA, p.moneda)) : '') + rand('Suma încasată', esc_(bani_(e.suma, e.moneda))) + rand('Data încasării', fdt_(e.data)) +
-    rand('Plătitor', esc_(e.platitor)) + rand('Model', esc_(r.model) + (r.culoare ? ' · ' + esc_(r.culoare) : '')) + rand('Serie (VIN)', esc_(r.vin)) + rand('Nr. ofertă', esc_(r.nr)) + rand('Notă vânzător', esc_(e.nota)) + '</table>';
+    rand('Total proformă cu TVA', p.totalCuTVA ? esc_(bani_(p.totalCuTVA, p.moneda)) : '') + rand('Număr unități', cant > 1 || U > 1 ? String(Math.max(cant, U)) : '') + rand('Suma încasată', esc_(bani_(e.suma, e.moneda))) + rand('Data încasării', fdt_(e.data)) +
+    rand('Plătitor', esc_(e.platitor)) + rand('Model', esc_(r.model) + (r.culoare ? ' · ' + esc_(r.culoare) : '')) + rand(nV > 1 ? 'Serii (VIN)' : 'Serie (VIN)', esc_(r.vin)) + rand('Nr. ofertă', esc_(r.nr)) + rand('Notă vânzător', esc_(e.nota)) + '</table>';
   const html = (memZile ? '<p style="background:#fde8e8;padding:8px 10px;border-radius:6px"><b>Memento:</b> încasarea de mai jos a fost raportată pe ' + fdt_(String(e.la).slice(0, 10)) + ', acum ' + zl(memZile) + ', și factura fiscală nu este încă confirmată. Dacă ați emis-o deja, apăsați butonul și treceți numărul facturii.</p>' : '') +
     '<p><b>' + esc_(me.nume) + '</b> ' + ce + ' ' + (e.tip === 'avans' || e.tip === 'rezervare' ? 'pentru ' : '') + 'factura proformă <b>' + esc_(e.proforma || r.proformaNr) + '</b>: <b>' + esc_(bani_(e.suma, e.moneda)) + '</b>.</p>' + tab +
+    '<p>' + (pf.link ? '<a href="' + pf.link + '">Vezi factura proformă ' + esc_(p.numar || '') + '</a>' + (pf.blob ? ' (este și atașată la acest e-mail)' : '') : 'PDF-ul proformei nu este încă salvat în aplicație.') + '</p>' +
     '<p>' + (e.opLink ? '<a href="' + e.opLink + '">Vezi copia OP (dovada plății)</a>' : 'Vânzătorul nu a atașat copia OP – verificați încasarea în extrasul de cont.') + '</p>' +
     '<p style="background:#fff3d6;padding:8px 10px;border-radius:6px"><b>Acțiune contabilitate:</b> emiteți din GITS <b>' + FACT_TIP[e.factTip] + '</b>' + (e.factTip === 'finala' ? ' (sau factura de avans, dacă nu se poate încă factura finală)' : '') + ', apoi apăsați butonul de mai jos și treceți numărul facturii. Vânzătorul este anunțat automat.</p>' +
     '<p><a href="' + incLink_(r, e) + '" style="background:#05C3DE;color:#fff;padding:10px 16px;border-radius:6px;text-decoration:none;display:inline-block">Confirmă factura emisă din GITS</a></p>' +
-    (etapa === 'avans' ? '<p style="color:#555">Pentru administratori: alocați o serie din Stoc DBK (aplicație → Arhivă → oferta → Etape).</p>' : etapa === 'alocata' && e.tip !== 'rest' ? '<p style="color:#555">Seria ' + esc_(r.vin) + ' era deja alocată – comanda merge spre livrare.</p>' : '');
-  mail_(FACTURARE_CATRE, subj, html, FACTURARE_CC);
+    (etapa === 'avans' ? '<p style="color:#555">Pentru administratori: alocați ' + (U > 1 ? U + ' serii (' + nV + ' alocate până acum)' : 'o serie') + ' din Stoc DBK (aplicație → Arhivă → oferta → Etape).</p>' : etapa === 'alocata' && e.tip !== 'rest' ? '<p style="color:#555">Seria ' + esc_(r.vin) + ' era deja alocată – comanda merge spre livrare.</p>' : '');
+  mail_(FACTURARE_CATRE, subj, html, FACTURARE_CC, pf.blob ? [pf.blob] : null);
+}
+// PDF-ul proformei din Drive: link vizibil pentru oricine are link-ul (contabilitatea e pe alt domeniu) + fișierul, pentru atașare
+function pfFisier_(p) {
+  const o = { link: p && p.pdfLink || '', blob: null };
+  const id = (String(o.link).match(/[-\w]{25,}/) || [])[0]; if (!id) return o;
+  try { const f = DriveApp.getFileById(id); try { f.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); } catch (e) { Logger.log('proforma sharing: ' + e); } o.blob = f.getBlob(); } catch (e) { Logger.log('proforma pdf: ' + e); }
+  return o;
 }
 function incGet_(p) {
   let g; try { g = getRow_(p.nr); } catch (x) { return { err: 'Oferta nu există.' }; }

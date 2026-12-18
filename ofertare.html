@@ -448,9 +448,13 @@ input:focus,select:focus,textarea:focus{border-color:#05C3DE;box-shadow:0 0 0 3p
 <div class="flt"><div style="flex:1;min-width:220px"><label>Caută în Stoc DBK</label><input id="allocQ" placeholder="VIN, culoare, descriere"></div>
 <div><label>Model</label><select id="allocAll"><option value="m">Doar modelul ofertat</option><option value="a">Tot stocul</option></select></div>
 <button class="btn s" id="allocBack">Înapoi la arhivă</button></div>
+<div class="card" style="margin:10px 0 14px;max-width:720px"><div class="sect">Serii alocate pe ofertă</div>
+<div style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap"><div><label>Unități de alocat</label><input id="allocU" type="number" min="1" max="50" inputmode="numeric" style="width:90px"></div><button class="btn s" id="allocUS">Salvează nr. unități</button><span class="hint" id="allocUMsg"></span></div>
+<p class="hint" id="allocUH" style="margin:6px 0 0"></p>
+<div id="allocList" style="margin-top:8px"></div></div>
 <div class="card" style="margin:10px 0 14px;max-width:720px"><div class="sect">Serie din afara Stoc DBK</div>
-<p class="hint" style="margin-top:0">Dacă vehiculul nu e în lista din Polonia (ex. stoc ICG, alt lot, vehicul second hand), scrie seria de mână.</p>
-<div class="grid2"><div><label class="req">Serie șasiu (VIN)</label><input id="allocVin" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="17 caractere" style="text-transform:uppercase;font-family:monospace"></div>
+<p class="hint" style="margin-top:0">Dacă vehiculul nu e în lista din Polonia (ex. stoc ICG, alt lot, vehicul second hand), scrie seria de mână. Pentru mai multe unități poți scrie mai multe serii odată, despărțite prin spațiu sau virgulă.</p>
+<div class="grid2"><div><label class="req">Serie șasiu (VIN)</label><input id="allocVin" maxlength="400" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="17 caractere" style="text-transform:uppercase;font-family:monospace"></div>
 <div><label>Sursa / notă (opțional)</label><input id="allocNota" placeholder="ex. stoc ICG Bragadiru"></div></div>
 <div style="display:flex;gap:10px;align-items:center;margin-top:10px;flex-wrap:wrap"><button class="btn p" id="allocMan">Alocă seria scrisă</button><span class="hint" id="allocManMsg"></span></div></div>
 <div class="hint" id="allocMsg"></div>
@@ -3476,7 +3480,7 @@ const STORE={remote:()=>true,
  async list(){const j=await this.call({action:'list'});if(j.me){AUTH.me=j.me;saveAuth()}if(j.preturi)PRICES=j.preturi;PFS=j.proforme||[];LEASE=j.leasing||[];return j.rows},
  save(rec,extra){return this.call(Object.assign({action:'save',rec},extra||{}))},
  etapa(nr,etapa,date){return this.call({action:'etapa',nr,etapa,date})},
- aloc(nr,vin,manual,nota){return this.call({action:'aloc',nr,vin,manual:!!manual,nota:nota||''})}};
+ aloc(nr,vin,manual,nota,x){return this.call(Object.assign({action:'aloc',nr,vin,manual:!!manual,nota:nota||''},x||{}))}};
 const iso=d=>d.toISOString().slice(0,10);
 function formState(){const f={};document.querySelectorAll('#s1 input,#s1 select,#s3 input,#s3 select,#s4 input,#s4 select,#s4 textarea').forEach(el=>{if(el.id)f[el.id]=el.type==='checkbox'?el.checked:el.value});return f}
 function buildRec(){const M=S.model,t=totals(),d=new Date(),val=new Date(d.getTime()+num($('dVal').value||15)*864e5);
@@ -3597,16 +3601,16 @@ function mCard(r){const k=stg(r),g=mineGroup(r),adm=isAdm()||isOp();const nh=nex
  if(isAdm()&&r.etapa==='aprobare')b='<button class="btn p" data-mdet="'+esc(r.nr)+'">Aprobă / respinge prețul</button>'+b;
  if(isAdm()&&r.etapa==='proforma'&&r.proformaAprobare==='De aprobat')b='<button class="btn p" data-mdet="'+esc(r.nr)+'">Aprobă / respinge proforma</button>'+b;
  if(!isAdm()&&r.etapa==='proforma'&&pfAsteapta(r)&&r.proformaAprobare!=='De aprobat'&&r.vanzatorUser===AUTH.me.user)b='<button class="btn p" data-mact="'+esc(r.nr+'|pfmod')+'">Modifică proforma</button>'+b;
- if(isAdm()&&(r.etapa==='cerere'||r.etapa==='avans'))b='<button class="btn p" data-mdet="'+esc(r.nr)+'">Alocă serie</button>'+b;
+ if(isAdm()&&(r.etapa==='cerere'||r.etapa==='avans'))b='<button class="btn p" data-mdet="'+esc(r.nr)+'">'+(unitOf(r)>1?'Alocă serii ('+vinsOf(r).length+'/'+unitOf(r)+')':'Alocă serie')+'</button>'+b;
  if(k==='respinsa'&&(r.vanzatorUser===AUTH.me.user||isAdm()))b='<button class="btn p" data-mopen="'+esc(r.nr)+'">Modifică prețul</button>'+b;
  b+='<button class="btn s" data-mdet="'+esc(r.nr)+'">Detalii</button>';
- const facts=[r.vin?'Serie '+r.vin:'',r.proformaNr?'Proformă '+r.proformaNr+' / '+fdt(r.proformaData)+({leasing:' (leasing)',rezervare:' (rezervare)'}[r.proformaTip]||''):'',avOk(r)?({integral:'Plată integrală ',rezervare:'Rezervare '}[r.tipPlata]||'Avans ')+(r.facturaAvansNr||'încasat, factura la contabilitate')+' · '+(r.sumaAvans?money(r.sumaAvans,r.monedaAvans)+' · ':'')+fdt(r.dataIncasare):'',r.facturaFinalaNr?'Factură finală '+r.facturaFinalaNr+' / '+fdt(r.facturaFinalaData):''].filter(Boolean).join(' · ');
+ const facts=[r.vin?(vinsOf(r).length>1?'Serii ':'Serie ')+r.vin:'',r.proformaNr?'Proformă '+r.proformaNr+' / '+fdt(r.proformaData)+({leasing:' (leasing)',rezervare:' (rezervare)'}[r.proformaTip]||''):'',avOk(r)?({integral:'Plată integrală ',rezervare:'Rezervare '}[r.tipPlata]||'Avans ')+(r.facturaAvansNr||'încasat, factura la contabilitate')+' · '+(r.sumaAvans?money(r.sumaAvans,r.monedaAvans)+' · ':'')+fdt(r.dataIncasare):'',r.facturaFinalaNr?'Factură finală '+r.facturaFinalaNr+' / '+fdt(r.facturaFinalaData):''].filter(Boolean).join(' · ');
  return '<div class="mcard '+(g==='todo'?'todo':won(r)?'won':g==='closed'?'dead':'')+'"><div class="mh"><div><b>'+esc(r.client||'–')+'</b><div class="mm">'+esc(r.model||'')+(r.culoare?' · '+esc(r.culoare):'')+'<br>'+esc(r.nr)+' · '+eur(+r.totalCuTVA||0)+' cu TVA'+(adm?' · '+esc(r.vanzator||''):'')+'</div></div>'+badge(k)+'</div>'+
   (facts?'<div class="mk">'+esc(facts)+'</div>':'')+(nh?'<div class="mnext'+(g==='todo'?'':' wait')+'">'+esc(nh)+'</div>':'')+'<div class="mbtns">'+b+'</div></div>'}
 function money(v,m){return (+v).toLocaleString('ro-RO',{minimumFractionDigits:2,maximumFractionDigits:2})+' '+(m||'RON')}
 function renderDet(){const r=DET,k=stg(r);const ist=(r.ist||[]);
  const when=e=>{const h=ist.filter(x=>x.etapa===e).slice(-1)[0];return h?h:null};
- const reached=e=>{if(e==='ofertata')return true;if(e==='proforma')return !!r.proformaNr;if(e==='avans')return avOk(r);if(e==='alocata')return r.alocare==='Alocată'&&!!r.vin;
+ const reached=e=>{if(e==='ofertata')return true;if(e==='proforma')return !!r.proformaNr;if(e==='avans')return avOk(r);if(e==='alocata')return r.alocare==='Alocată'&&!!r.vin&&vinsOf(r).length>=unitOf(r);
   const i=FLOW.indexOf(e),c=FLOW.indexOf(r.etapa==='negociere'?'ofertata':r.etapa);return c>=0&&i<=c};
  const dead=['pierduta','anulata'].includes(r.etapa);
  let tl='<div class="tl">'+FLOW.map((e,i)=>{const ok=reached(e)&&!(dead&&!when(e));const cur=(r.etapa===e)||(r.etapa==='negociere'&&e==='ofertata');const h=when(e);
@@ -3617,13 +3621,13 @@ function renderDet(){const r=DET,k=stg(r);const ist=(r.ist||[]);
  if(isAdm()&&r.etapa==='aprobare')ah+='<button class="btn p" id="dApr">Aprobă prețul</button> <button class="btn s" id="dRej">Respinge prețul</button> ';
  if(isAdm()&&r.etapa==='proforma'&&r.proformaAprobare==='De aprobat')ah+='<button class="btn p" id="dPfApr">Aprobă proforma – poate fi trimisă clientului</button> <button class="btn s" id="dPfRej">Respinge proforma</button> ';
  if(!isAdm()&&r.etapa==='proforma'&&r.proformaAprobare==='De aprobat')ah+='<p class="hint" style="margin:0 0 8px;width:100%">Proforma '+esc(r.proformaNr)+' așteaptă aprobarea administratorului. Nu o trimite încă clientului; primești e-mail când e aprobată.</p>';
- if(isAdm()&&['ofertata','negociere','cerere','alocata','proforma','avans'].includes(r.etapa))ah+='<button class="btn '+(r.etapa==='proforma'?'s':'p')+'" id="dAlloc">'+(r.vin?'Schimbă seria alocată':r.etapa==='proforma'?'Rezervă serie (ex. leasing)':'Alocă serie din Stoc DBK')+'</button>'+(r.etapa==='alocata'||(r.etapa==='proforma'&&r.vin)?' <button class="btn s" id="dUnalloc">Anulează alocarea</button>':'')+' ';
+ if(isAdm()&&['ofertata','negociere','cerere','alocata','proforma','avans','incarcat','acte','pdi'].includes(r.etapa)){const nV=vinsOf(r).length,U=unitOf(r);ah+='<button class="btn '+(r.etapa==='proforma'||(nV>=U&&['incarcat','acte','pdi'].includes(r.etapa))?'s':'p')+'" id="dAlloc">'+(U>1?'Alocă serii ('+nV+'/'+U+')':r.vin?'Schimbă seria alocată':r.etapa==='proforma'?'Rezervă serie (ex. leasing)':'Alocă serie din Stoc DBK')+'</button>'+(nV&&['alocata','proforma','avans'].includes(r.etapa)?' <button class="btn s" id="dUnalloc">Anulează alocarea</button>':'')+' '}
  ah+=acts.map(t=>'<button class="btn '+(['pierduta','anulata','pfre','pfmod'].includes(t)||String(t).startsWith('stg-')?'s':'p')+'" data-act="'+t+'">'+esc(ACT[t]||ET[t].l)+'</button>').join(' ');
  if(!['finalizata','pierduta','anulata'].includes(r.etapa))ah+=' <button class="btn s" id="dTrf">Schimbă agent</button>';
  if(isAdm())ah+=' <button class="btn s del" id="dDel">Șterge oferta</button>';
  if(!ah)ah='<span class="hint">'+(dead||r.etapa==='finalizata'?'Oferta este închisă.':(nextHint(r)||'Nu ai acțiuni de făcut în această etapă.'))+'</span>';
  const info=[['Client',r.client+(r.cui?' · '+r.cui:'')],['Telefon',r.telefon],['Model',r.model+(r.culoare?' · '+r.culoare:'')],['Preț vehicul fără TVA',r.pretFinal?eur(+r.pretFinal)+(+r.pretMinim&&+r.pretFinal<+r.pretMinim?' (sub minimul de agent '+eur(+r.pretMinim)+' cu '+eur(r.pretMinim-r.pretFinal)+')':''):''],['Aprobare preț',r.aprobare||''],['Total cu TVA',eur(+r.totalCuTVA||0)],['Vânzător',r.vanzator],['Schimbare agent',(r.ist||[]).filter(h=>h.etapa==='transfer').map(h=>fdt(h.data)+' · '+String(h.detalii||'').replace(/^Agent schimbat: /,'')).join(' | ')],['Valabilă până la',fdt(r.valabilaPana)],
-  ['Serie (VIN)',r.vin?r.vin+(r.vinSursa&&r.vinSursa!=='Stoc DBK'?' · '+r.vinSursa.replace(/^Manual/,'introdusă manual'):''):''],['Aprobare proformă',r.etapa==='proforma'?r.proformaAprobare||'':''],['Proformă',r.proformaNr?r.proformaNr+' din '+fdt(r.proformaData)+({leasing:' · leasing',rezervare:' · rezervare'}[r.proformaTip]||''):''],['Factură avans',avOk(r)?({integral:'Plată integrală · ',rezervare:'Rezervare · '}[r.tipPlata]||'')+(r.facturaAvansNr?r.facturaAvansNr+(r.facturaAvansData?' din '+fdt(r.facturaAvansData):''):'în așteptare la contabilitate')+' · încasat '+fdt(r.dataIncasare)+(r.sumaAvans?' · '+money(r.sumaAvans,r.monedaAvans):''):''],['Factură finală',r.facturaFinalaNr?r.facturaFinalaNr+' din '+fdt(r.facturaFinalaData):''],['Livrat la',fdt(r.livratLa)],['PDF ofertă',r.pdfLink?'<a href="'+esc(r.pdfLink)+'" target="_blank">deschide din Drive</a>':'']]
+  [vinsOf(r).length>1?'Serii (VIN) – '+vinsOf(r).length+'/'+unitOf(r)+' unități':'Serie (VIN)',r.vin?r.vin+(r.vinSursa&&r.vinSursa!=='Stoc DBK'?' · '+r.vinSursa.replace(/^Manual/,'introdusă manual'):''):''],['Aprobare proformă',r.etapa==='proforma'?r.proformaAprobare||'':''],['Proformă',r.proformaNr?r.proformaNr+' din '+fdt(r.proformaData)+({leasing:' · leasing',rezervare:' · rezervare'}[r.proformaTip]||''):''],['Factură avans',avOk(r)?({integral:'Plată integrală · ',rezervare:'Rezervare · '}[r.tipPlata]||'')+(r.facturaAvansNr?r.facturaAvansNr+(r.facturaAvansData?' din '+fdt(r.facturaAvansData):''):'în așteptare la contabilitate')+' · încasat '+fdt(r.dataIncasare)+(r.sumaAvans?' · '+money(r.sumaAvans,r.monedaAvans):''):''],['Factură finală',r.facturaFinalaNr?r.facturaFinalaNr+' din '+fdt(r.facturaFinalaData):''],['Livrat la',fdt(r.livratLa)],['PDF ofertă',r.pdfLink?'<a href="'+esc(r.pdfLink)+'" target="_blank">deschide din Drive</a>':'']]
   .filter(x=>x[1]).map(([a,b])=>'<tr><td class="hint">'+a+'</td><td>'+(a==='PDF ofertă'?b:esc(b))+'</td></tr>').join('');
  const com=isAdm()?'<div class="grid2"><div><label>Comision vânzător (EUR)</label><input id="cmV" inputmode="decimal" value="'+esc(r.comision??'')+'"></div><div><label>Plătit la data</label><input id="cmP" type="date" value="'+esc(String(r.comisionPlatit||'').slice(0,10))+'"></div><div style="grid-column:1/-1"><label>Notă</label><input id="cmN" value="'+esc(r.comisionNota||'')+'" placeholder="ex. 1% din valoarea fără TVA"></div></div><div style="display:flex;gap:10px;align-items:center;margin-top:10px"><button class="btn p" id="cmS">Salvează comisionul</button><span class="hint" id="cmM"></span></div><p class="hint">Comisionul îl vede doar vânzătorul ofertei și administratorii.</p>'
   :(r.comision!==''&&r.comision!=null?'<div class="kv"><b>'+eur(+r.comision)+'</b> · '+(r.comisionPlatit?'plătit la '+fdt(r.comisionPlatit):'de plătit')+(r.comisionNota?'<br><span class="hint">'+esc(r.comisionNota)+'</span>':'')+'</div>':'<span class="hint">Comisionul nu a fost stabilit încă.</span>');
@@ -3746,6 +3750,9 @@ function pfActs(r,list){if(r.etapa!=='proforma')return isAdm()&&r.proformaNr&&PF
 const pfOf=r=>PFS.filter(p=>p.ofertaNr===r.nr).sort((a,b)=>String(b.nr).localeCompare(String(a.nr)));
 const pfCur=r=>pfOf(r)[0]||null;
 function pfData(p){if(!p)return null;try{return JSON.parse(p.payload)}catch(e){return null}}
+/* serii pe ofertă: „vinuri” (JSON) sau, la ofertele vechi, „vin”; unități = cele setate de administrator sau cele de pe proforma curentă */
+function vinsOf(r){try{const a=JSON.parse(r.vinuri||'[]');if(Array.isArray(a)&&a.length)return a}catch(e){}return r.vin&&r.alocare==='Alocată'?String(r.vin).split(/[\s,;]+/).filter(Boolean).map(v=>({vin:v,sursa:r.vinSursa||''})):[]}
+function unitOf(r){const u=parseInt(r.unitati,10);if(u>0)return u;const P=pfData(PFS.find(p=>p.numar===r.proformaNr));return Math.max(1,parseInt(P&&P.cant,10)||1)}
 const pfName=P=>('Proforma '+P.numar+' - '+(P.fin?P.fin.nume:P.cump.nume)).replace(/[\\/:*?"<>|]+/g,' ').trim()+'.pdf';
 function pfCard(r){const L=pfOf(r);if(!L.length)return '';
  return '<div class="card" style="margin-top:14px"><div class="sect">Facturi proforme</div><table class="lines" style="width:100%">'+L.map(p=>'<tr><td><b>'+esc(p.numar)+'</b><br><span class="hint">'+fdt(p.data)+' · '+esc((p.tip==='leasing'?'leasing – ':p.tip==='rezervare'?'rezervare – ':'')+p.cumparator)+' · '+pfMoney(p.totalCuTVA,{moneda:p.moneda})+' · emisă de '+esc(p.emitent)+'</span></td><td><span class="al '+(p.stare==='Emisă'||p.stare==='Încasată'?'al-a':'al-c')+'">'+esc(p.stare)+'</span></td><td style="text-align:right;white-space:nowrap">'+(pfBlocat(p)?'<span class="hint">PDF după aprobare</span>':'<button class="btn s" style="padding:6px 10px" data-pfdl="'+esc(p.numar)+'">PDF</button>')+(p.pdfLink?' <a class="hint" href="'+esc(p.pdfLink)+'" target="_blank">Drive</a>':'')+(isAdm()&&p.stare!=='Încasată'?' <button class="btn s del" style="padding:6px 10px" data-pfdel="'+esc(p.numar)+'">Șterge</button>':'')+'</td></tr>').join('')+'</table></div>'}
@@ -4036,28 +4043,47 @@ function jsonp(url,params,ms){return new Promise((res,rej)=>{const cb='dbk_'+Dat
  s.src=url+(url.includes('?')?'&':'?')+q;document.head.appendChild(s)})}
 async function loadDbk(){if(DBKSTOC)return DBKSTOC;let r,err;for(let i=0;i<3&&!r;i++){try{r=await jsonp(DBK.url,{action:'stoc',token:DBK.token,_:Date.now()},30000);if(!r||!r.ok){err=new Error('răspuns invalid');r=null}}catch(e){err=e}if(!r&&i<2){$('allocMsg').textContent='Stoc DBK nu a răspuns, reîncerc ('+(i+2)+'/3)…';await new Promise(z=>setTimeout(z,1500*(i+1)))}}
  if(!r)throw err||new Error('rețea');DBKSTOC=r.vehicule||[];return DBKSTOC}
-async function openAlloc(r){if(!isAdm())return;ALR=r;show('al');$('allocT').textContent='Alocare serie – oferta '+r.nr;$('allocVin').value='';$('allocNota').value='';$('allocManMsg').textContent='';
+async function openAlloc(r){if(!isAdm())return;ALR=r;show('al');$('allocT').textContent=(unitOf(r)>1?'Alocare serii – oferta ':'Alocare serie – oferta ')+r.nr;$('allocUMsg').textContent='';renderAllocList();$('allocVin').value='';$('allocNota').value='';$('allocManMsg').textContent='';
  let ic='';try{ic=JSON.parse(r.payload||'{}').intC||''}catch(e){}$('allocSub').textContent=r.client+' · '+r.model+' · culoare '+(r.culoare||'–')+(ic?' · interior '+ic:'')+' · vânzător '+(r.vanzator||'–');$('allocMsg').textContent='Se încarcă Stoc DBK…';$('allocTab').innerHTML='';
  try{await loadDbk();$('allocMsg').textContent='';renderAlloc()}catch(e){$('allocMsg').innerHTML='Nu am putut încărca Stoc DBK ('+esc(e.message)+'). <button type="button" class="btn s" id="allocRetry" style="margin-left:8px;padding:5px 10px">Reîncearcă</button>';$('allocRetry').onclick=()=>openAlloc(r)}}
-function renderAlloc(){const r=ALR;if(!r||!DBKSTOC)return;const key=MODEL_KEY[r.modelId||'']||'';const q=$('allocQ').value.toLowerCase();const all=$('allocAll').value==='a';
- const used={};ROWS.forEach(x=>{if(x.vin&&x.alocare==='Alocată'&&x.nr!==r.nr&&!['pierduta','anulata'].includes(x.etapa))used[x.vin]=x.nr});
+function renderAlloc(){const r=ALR;if(r)renderAllocList();if(!r||!DBKSTOC)return;const key=MODEL_KEY[r.modelId||'']||'';const q=$('allocQ').value.toLowerCase();const all=$('allocAll').value==='a';
+ const used=usedVins(r);const mine=vinsOf(r).map(x=>x.vin),plin=mine.length>=unitOf(r)&&unitOf(r)>1;
  const list=DBKSTOC.filter(v=>(all||!key||String(v.model||'').toUpperCase().includes(key))&&(!q||[v.vin,v.model,PLC[v.culoare]||v.culoare,v.descriere].join(' ').toLowerCase().includes(q)));
  let h='<tr><th>VIN</th><th>Model</th><th>Culoare</th><th>An</th><th>Descriere</th><th></th></tr>';
  if(!list.length)h+='<tr><td colspan="6" style="color:var(--mut);padding:18px">Nicio mașină în Stoc DBK pentru acest model. Alege „Tot stocul” ca să vezi toate vehiculele.</td></tr>';
  const SYN={'Argintiu':['silver','argint'],'Alb':['white','alb'],'Negru':['black','negru'],'Gri':['grey','gray','gri','grafit','titanium'],'Albastru':['blue','albastru','safir'],'Roșu':['red','roșu','rosu'],'Verde':['green','verde'],'Galben':['yellow','galben']};
  list.forEach(v=>{const col=PLC[v.culoare]||v.culoare||'';const rc=(r.culoare||'').toLowerCase();let ri='';try{ri=String(JSON.parse(r.payload||'{}').intC||'').toUpperCase()}catch(e){}const riRo=((MODELS.find(m=>m.id===r.modelId)||{}).ints||[]).find(x=>x[0].toUpperCase()===ri);const dsc=String(v.descriere||'').toUpperCase();const intOk=!ri||dsc.includes('INTERIOR '+ri+',')||(!!riRo&&!!riRo[4]&&dsc.includes('INTERIOR '+riRo[4]+','));const match=!!col&&(rc.includes(col.toLowerCase())||(SYN[col]||[]).some(w=>rc.includes(w)))&&intOk;const u=used[v.vin];
   h+='<tr'+(match?' style="background:#f3faf6"':'')+'><td class="vin">'+esc(v.vin)+'</td><td>'+esc(v.model||'')+'</td><td>'+esc(col)+(match?' <span class="al al-a">'+(ri?'culoare + interior ofertate':'culoarea ofertată')+'</span>':'')+'</td><td>'+esc(v.an||'')+'</td><td class="hint" style="max-width:380px">'+esc(String(v.descriere||'').slice(0,140))+'</td><td>'+
-  (u?'<span class="hint">rezervată pe '+esc(u)+'</span>':(v.vin===r.vin?'<span class="al al-a">alocată</span>':'<button class="btn p" style="padding:6px 12px" data-pick="'+esc(v.vin)+'">Alocă</button>'))+'</td></tr>'});
+  (u?'<span class="hint">rezervată pe '+esc(u)+'</span>':(mine.includes(v.vin)?'<span class="al al-a">alocată</span>':plin?'<span class="hint">toate unitățile au serie</span>':'<button class="btn p" style="padding:6px 12px" data-pick="'+esc(v.vin)+'">Alocă</button>'))+'</td></tr>'});
  $('allocTab').innerHTML=h;
  document.querySelectorAll('[data-pick]').forEach(b=>b.onclick=async()=>{const vin=b.dataset.pick;$('allocMsg').textContent='Se alocă…';
-  try{await STORE.aloc(r.nr,vin);$('allocMsg').textContent='✓ Seria '+vin+' a fost alocată pe oferta '+r.nr+'. Vânzătorul a primit e-mail.';ROWS=await STORE.list();ALR=ROWS.find(x=>x.nr===r.nr)||r;renderAlloc()}catch(e){$('allocMsg').textContent='Nu s-a putut aloca: '+e.message}})}
+  try{const j=await STORE.aloc(r.nr,vin);$('allocMsg').textContent='✓ Seria '+vin+' a fost alocată pe oferta '+r.nr+'. '+alocMsg(j);ROWS=await STORE.list();ALR=ROWS.find(x=>x.nr===r.nr)||r;renderAlloc()}catch(e){$('allocMsg').textContent='Nu s-a putut aloca: '+e.message}})}
 /* serie scrisă de mână (vehicul care nu e în Stoc DBK) */
-$('allocMan').onclick=async()=>{const r=ALR,m=$('allocManMsg');if(!r)return;const vin=$('allocVin').value.replace(/\s/g,'').toUpperCase();m.style.color='var(--acc)';
- if(!/^[A-HJ-NPR-Z0-9]{17}$/.test(vin)){m.textContent='Seria trebuie să aibă 17 caractere: litere și cifre, fără I, O și Q (acum are '+vin.length+').';return}
- const u=ROWS.find(x=>x.vin===vin&&x.alocare==='Alocată'&&x.nr!==r.nr&&!['pierduta','anulata'].includes(x.etapa));if(u){m.textContent='Seria '+vin+' este deja alocată pe oferta '+u.nr+'.';return}
- m.style.color='var(--mut)';m.textContent='Se alocă…';$('allocMan').disabled=true;
- try{await STORE.aloc(r.nr,vin,true,$('allocNota').value.trim());m.style.color='var(--ok)';m.textContent='✓ Seria '+vin+' a fost alocată pe oferta '+r.nr+'. Vânzătorul a primit e-mail.';$('allocVin').value='';ROWS=await STORE.list();ALR=ROWS.find(x=>x.nr===r.nr)||r;renderAlloc()}
- catch(e){m.style.color='var(--acc)';m.textContent='Nu s-a putut aloca: '+e.message}$('allocMan').disabled=false};
+$('allocMan').onclick=async()=>{const r=ALR,m=$('allocManMsg');if(!r)return;m.style.color='var(--acc)';
+ const vins=$('allocVin').value.toUpperCase().split(/[\s,;]+/).filter(Boolean);if(!vins.length){m.textContent='Scrie seria de șasiu (17 caractere).';return}
+ const bad=vins.find(v=>!/^[A-HJ-NPR-Z0-9]{17}$/.test(v));if(bad){m.textContent='Seria '+bad+' nu e corectă: trebuie 17 caractere, litere și cifre, fără I, O și Q (acum are '+bad.length+').';return}
+ if(new Set(vins).size!==vins.length){m.textContent='Ai scris aceeași serie de două ori.';return}
+ const used=usedVins(r);const u=vins.find(v=>used[v]);if(u){m.textContent='Seria '+u+' este deja alocată pe oferta '+used[u]+'.';return}
+ const mine=vinsOf(r).map(x=>x.vin),U=unitOf(r);const dj=vins.find(v=>mine.includes(v));if(dj){m.textContent='Seria '+dj+' este deja alocată pe această ofertă.';return}
+ if(U>1&&mine.length+vins.length>U){m.textContent='Mai sunt de alocat doar '+(U-mine.length)+' serii din '+U+'. Mărește numărul de unități sau eliberează o serie.';return}
+ if(U===1&&vins.length>1){m.textContent='Oferta are o singură unitate. Mărește întâi „Unități de alocat”.';return}
+ m.style.color='var(--mut)';$('allocMan').disabled=true;let ok=0,j=null;
+ try{for(const vin of vins){m.textContent='Se alocă '+vin+'…';j=await STORE.aloc(r.nr,vin,true,$('allocNota').value.trim());ok++}
+  m.style.color='var(--ok)';m.textContent='✓ '+(ok>1?ok+' serii alocate':'Seria '+vins[0]+' a fost alocată')+' pe oferta '+r.nr+'. '+alocMsg(j);$('allocVin').value=''}
+ catch(e){m.style.color='var(--acc)';m.textContent=(ok?ok+' serii alocate. ':'')+'Nu s-a putut aloca: '+e.message}
+ $('allocMan').disabled=false;ROWS=await STORE.list();ALR=ROWS.find(x=>x.nr===r.nr)||r;renderAlloc()};
+function usedVins(r){const u={};ROWS.forEach(x=>{if(x.nr!==r.nr&&!['pierduta','anulata'].includes(x.etapa))vinsOf(x).forEach(v=>u[v.vin]=x.nr)});return u}
+function alocMsg(j){if(!j)return '';return j.unitati>1?(j.alocate>=j.unitati?'Toate cele '+j.unitati+' unități au serie – vânzătorul a primit e-mail.':'Serii alocate: '+j.alocate+' din '+j.unitati+'. Vânzătorul primește e-mail când sunt alocate toate.'):'Vânzătorul a primit e-mail.'}
+function renderAllocList(){const r=ALR;if(!r)return;const a=vinsOf(r),U=unitOf(r);$('allocU').value=U;
+ const P=pfData(PFS.find(p=>p.numar===r.proformaNr));const pc=Math.max(1,parseInt(P&&P.cant,10)||1);
+ $('allocUH').textContent=(r.proformaNr?'Proforma '+r.proformaNr+' este pentru '+pc+(pc>1?' unități':' unitate')+'. ':'')+'Dacă avansul s-a încasat pentru mai multe vehicule decât în ofertă, mărește aici numărul de unități.'+(avOk(r)?' Comanda trece spre livrare când toate unitățile au serie.':'');
+ $('allocList').innerHTML=(a.length?a.map(x=>'<div style="display:flex;gap:10px;align-items:center;padding:5px 0;border-bottom:1px solid #eee;flex-wrap:wrap"><span class="vin" style="font-family:ui-monospace,Menlo,monospace">'+esc(x.vin)+'</span><span class="hint">'+esc(String(x.sursa||'').replace(/^Manual/,'introdusă manual'))+'</span><button type="button" class="btn s" style="padding:4px 10px;margin-left:auto" data-unpick="'+esc(x.vin)+'">Eliberează</button></div>').join(''):'<span class="hint">Nicio serie alocată încă.</span>')+
+  '<div class="hint" style="margin-top:6px"><b>'+a.length+' / '+U+'</b> '+(U>1?'unități cu serie':'serie alocată')+'</div>';
+ document.querySelectorAll('[data-unpick]').forEach(b=>b.onclick=async()=>{const v=b.dataset.unpick;if(!confirm('Eliberezi seria '+v+' de pe oferta '+r.nr+'?'))return;$('allocUMsg').textContent='Se eliberează…';
+  try{await STORE.aloc(r.nr,'',false,'',{scoate:v});$('allocUMsg').textContent='✓ Seria '+v+' a fost eliberată.';ROWS=await STORE.list();ALR=ROWS.find(x=>x.nr===r.nr)||r;renderAlloc()}catch(e){$('allocUMsg').textContent='Nu s-a putut elibera: '+e.message}})}
+$('allocUS').onclick=async()=>{const r=ALR;if(!r)return;const u=parseInt($('allocU').value,10),m=$('allocUMsg');
+ if(!(u>=1&&u<=50)){m.textContent='Scrie un număr între 1 și 50.';return}if(u<vinsOf(r).length){m.textContent='Sunt deja '+vinsOf(r).length+' serii alocate. Eliberează întâi seriile în plus.';return}
+ m.textContent='Se salvează…';try{await STORE.aloc(r.nr,'',false,'',{unitati:u});m.textContent='✓ Unități de alocat: '+u+'.';ROWS=await STORE.list();ALR=ROWS.find(x=>x.nr===r.nr)||r;renderAlloc()}catch(e){m.textContent='Nu s-a putut salva: '+e.message}};
 $('allocQ').oninput=renderAlloc;$('allocAll').onchange=renderAlloc;$('allocBack').onclick=()=>{if(ALR)openDet(ALR.nr);else show('a')};
 
 /* ----- autentificare, cont, utilizatori ----- */
