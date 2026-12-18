@@ -1168,20 +1168,22 @@ function citeste(t){var o={},m;
  m=t.match(/Total\s+(?:factur[aă]|de\s+plat[aă])\s*:?\s*([\d.,\s]+?)\s*(RON|LEI|EUR)/i);if(m){o.total=nr(m[1]);o.moneda=/EUR/i.test(m[2])?'EUR':'RON'}
  m=t.match(/Cump[aă]r[aă]tor\s*:\s*([^\n]+)/i);if(m)o.cump=m[1].trim();
  m=t.match(/CIF\/CNP\s*:?\s*(RO)?\s*(\d{2,10})/i);if(m)o.cui=m[2];
+ m=t.match(/\b(?:BUC|BUCATI|BUC\.|UM|PCS|SET)\s+(\d{1,3})(?:[.,]0+)?\s/i);if(m)o.cant=parseInt(m[1],10);
+ m=t.match(/[IÎ]ntocmit\s+de\s*:\s*([^\n*]+)/i);if(m)o.de=m[1].trim();
  o.avans=/\bavans/i.test(t.replace(/Cump[aă]r[aă]tor[^\n]*/i,''));return o}
 document.getElementById('pdf').onchange=async function(){var c=document.getElementById('cit'),f=this.files[0];PDF=null;CIT=null;if(!f)return;
  if(f.size>10*1024*1024){c.innerHTML='<p style="color:#b00">Fișierul este prea mare (maxim 10 MB).</p>';return}
  c.innerHTML='<p style="color:#555">Se citește factura…</p>';
  try{var buf=await f.arrayBuffer();var b=new Uint8Array(buf),s='';for(var i=0;i<b.length;i+=32768)s+=String.fromCharCode.apply(null,b.subarray(i,i+32768));PDF={b64:btoa(s),name:f.name};
   var o=citeste(await textPdf(buf.slice(0)));CIT=o;var w=[];
-  if(o.numar)$f('numar').value=o.numar;if(o.data)$f('data').value=o.data;if(o.avans)$f('tip').value='avans';
+  if(o.numar)$f('numar').value=o.numar;if(o.de&&!$f('de').value)$f('de').value=o.de;if(o.data)$f('data').value=o.data;if(o.avans)$f('tip').value='avans';
   if(!o.numar)w.push('Nu am găsit numărul facturii în PDF – scrie-l mai jos.');
   if(!o.data)w.push('Nu am găsit data facturii – verific-o mai jos.');
   if(o.total&&o.moneda===CTX.moneda&&Math.abs(o.total-CTX.suma)>1)w.push('Totalul facturii ('+bani(o.total,o.moneda)+') diferă de suma încasată ('+bani(CTX.suma,CTX.moneda)+'). Verifică dacă e factura corectă.');
   var cuiC=String(CTX.cui||'').replace(/\D/g,'');
   if(o.cui&&cuiC&&o.cui!==cuiC)w.push('CIF-ul cumpărătorului din factură ('+o.cui+') nu este cel al clientului din ofertă ('+CTX.cui+').');
   else if(!cuiC&&o.cump&&CTX.cump&&norm(o.cump).indexOf(norm(CTX.cump).slice(0,8))<0&&norm(CTX.cump).indexOf(norm(o.cump).slice(0,8))<0)w.push('Cumpărătorul din factură („'+o.cump+'”) pare altul decât „'+CTX.cump+'”.');
-  c.innerHTML='<div style="background:#e3f2ea;padding:10px;border-radius:6px">✓ Citit din factură: <b>'+(o.numar||'–')+'</b> · data <b>'+(o.data?o.data.split('-').reverse().join('.'):'–')+'</b>'+(o.total?' · total <b>'+bani(o.total,o.moneda)+'</b>':'')+(o.cump?'<br>Cumpărător: '+o.cump.replace(/</g,'&lt;'):'')+'</div>'+w.map(function(x){return '<p style="background:#fff3d6;padding:8px 10px;border-radius:6px;margin:6px 0">⚠ '+x.replace(/</g,'&lt;')+'</p>'}).join('')}
+  c.innerHTML='<div style="background:#e3f2ea;padding:10px;border-radius:6px">✓ Citit din factură: <b>'+(o.numar||'–')+'</b> · data <b>'+(o.data?o.data.split('-').reverse().join('.'):'–')+'</b>'+(o.total?' · total <b>'+bani(o.total,o.moneda)+'</b>':'')+(o.cant>1?' · <b>'+o.cant+' unități</b>':'')+(o.cump?'<br>Cumpărător: '+o.cump.replace(/</g,'&lt;'):'')+'</div>'+w.map(function(x){return '<p style="background:#fff3d6;padding:8px 10px;border-radius:6px;margin:6px 0">⚠ '+x.replace(/</g,'&lt;')+'</p>'}).join('')}
  catch(er){c.innerHTML='<p style="background:#fff3d6;padding:8px 10px;border-radius:6px">Nu am putut citi textul din PDF ('+String(er.message||er).replace(/</g,'&lt;')+'). Factura se atașează oricum; completează numărul și data mai jos.</p>'}};
 document.getElementById('f').onsubmit=function(ev){ev.preventDefault();var d={nr:CTX.nr,id:CTX.id,k:CTX.k,tip:$f('tip').value,numar:$f('numar').value.trim(),data:$f('data').value,de:$f('de').value.trim(),pdf:PDF&&PDF.b64,pdfName:PDF&&PDF.name,citit:CIT};
  if(!d.pdf&&!confirm('Nu ai încărcat PDF-ul facturii. Confirmi doar cu numărul și data?'))return;
@@ -1218,10 +1220,16 @@ function confirmaFactura(d) {
     const c = d.citit || {};
     e.fact = { tip: tip, nr: numar, data: d.data, de: de, la: nowIso(), pdf: link, citit: !!(c.numar && c.numar === numar), total: num_(c.total) || '', moneda: c.moneda || '' };
     if (tip === 'avans' && !r.facturaAvansNr) { r.facturaAvansNr = numar; r.facturaAvansData = d.data; }
+    // numărul de unități din factura de avans (ex. avans pentru 4 vehicule, deși oferta e pentru unul): seriile de alocat cresc automat
+    const cant = parseInt(c.cant, 10); let unitNota = '';
+    if (cant > unitati_(r) && cant <= 50 && ['avans','alocata','proforma'].indexOf(r.etapa) >= 0) {
+      r.unitati = cant; unitNota = ' · unități de alocat: ' + cant + ' (din factură)';
+      if (r.etapa === 'alocata' && avOk_(r) && vinsOf_(r).length < cant) { r.etapa = 'avans'; r.status = ET.avans.l; r.etapaLa = nowIso(); }
+    }
     if (tip === 'finala' && !r.facturaFinalaNr) { r.facturaFinalaNr = numar; r.facturaFinalaData = d.data; }
     r.incasari = JSON.stringify(x.L); r.actualizat = nowIso(); writeRow_(x.g.sh, r);
     const txt = (tip === 'finala' ? 'Factură finală ' : 'Factură de avans ') + numar + ' din ' + fdt_(d.data);
-    hist_(r.nr, 'factura', de, txt + ' emisă din GITS pentru încasarea de ' + bani_(e.suma, e.moneda) + ' din ' + fdt_(e.data) + (link ? ' · PDF încărcat' + (e.fact.citit ? ', date citite din factură' : '') : ''));
+    hist_(r.nr, 'factura', de, txt + ' emisă din GITS pentru încasarea de ' + bani_(e.suma, e.moneda) + ' din ' + fdt_(e.data) + (link ? ' · PDF încărcat' + (e.fact.citit ? ', date citite din factură' : '') : '') + unitNota);
     mail_(r.emailVanzator, txt + ' – ' + r.client + ' (' + (e.proforma || r.proformaNr) + ')',
       '<p>Contabilitatea (' + esc_(de) + ') a emis din GITS <b>' + esc_(txt) + '</b> pentru încasarea de <b>' + esc_(bani_(e.suma, e.moneda)) + '</b> din ' + fdt_(e.data) + ' (proforma ' + esc_(e.proforma || r.proformaNr) + ').</p>' +
       (link ? '<p>Factura este atașată la acest e-mail · <a href="' + link + '">vezi factura</a>. O poți trimite clientului.</p>' : '') + rez_(r), OFERTA_NOUA_CATRE, blob ? [blob] : null);
