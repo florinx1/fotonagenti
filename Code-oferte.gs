@@ -1101,8 +1101,8 @@ function incMail_(r, e, me, etapa, memZile) {
     '<p><b>' + esc_(me.nume) + '</b> ' + ce + ' ' + (e.tip === 'avans' || e.tip === 'rezervare' ? 'pentru ' : '') + 'factura proformă <b>' + esc_(e.proforma || r.proformaNr) + '</b>: <b>' + esc_(bani_(e.suma, e.moneda)) + '</b>.</p>' + tab +
     '<p>' + (pf.link ? '<a href="' + pf.link + '">Vezi factura proformă ' + esc_(p.numar || '') + '</a>' + (pf.blob ? ' (este și atașată la acest e-mail)' : '') : 'PDF-ul proformei nu este încă salvat în aplicație.') + '</p>' +
     '<p>' + (e.opLink ? '<a href="' + e.opLink + '">Vezi copia OP (dovada plății)</a>' : 'Vânzătorul nu a atașat copia OP – verificați încasarea în extrasul de cont.') + '</p>' +
-    '<p style="background:#fff3d6;padding:8px 10px;border-radius:6px"><b>Acțiune contabilitate:</b> emiteți din GITS <b>' + FACT_TIP[e.factTip] + '</b>' + (e.factTip === 'finala' ? ' (sau factura de avans, dacă nu se poate încă factura finală)' : '') + ', apoi apăsați butonul de mai jos și treceți numărul facturii. Vânzătorul este anunțat automat.</p>' +
-    '<p><a href="' + incLink_(r, e) + '" style="background:#05C3DE;color:#fff;padding:10px 16px;border-radius:6px;text-decoration:none;display:inline-block">Confirmă factura emisă din GITS</a></p>' +
+    '<p style="background:#fff3d6;padding:8px 10px;border-radius:6px"><b>Acțiune contabilitate:</b> emiteți din GITS <b>' + FACT_TIP[e.factTip] + '</b>' + (e.factTip === 'finala' ? ' (sau factura de avans, dacă nu se poate încă factura finală)' : '') + ', apoi apăsați butonul de mai jos și <b>încărcați PDF-ul facturii</b> – numărul și data se citesc automat din factură. Vânzătorul primește factura automat.</p>' +
+    '<p><a href="' + incLink_(r, e) + '" style="background:#05C3DE;color:#fff;padding:10px 16px;border-radius:6px;text-decoration:none;display:inline-block">Încarcă factura fiscală (PDF din GITS)</a></p>' +
     (etapa === 'avans' ? '<p style="color:#555">Pentru administratori: alocați ' + (U > 1 ? U + ' serii (' + nV + ' alocate până acum)' : 'o serie') + ' din Stoc DBK (aplicație → Arhivă → oferta → Etape).</p>' : etapa === 'alocata' && e.tip !== 'rest' ? '<p style="color:#555">Seria ' + esc_(r.vin) + ' era deja alocată – comanda merge spre livrare.</p>' : '');
   mail_(FACTURARE_CATRE, subj, html, FACTURARE_CC, pf.blob ? [pf.blob] : null);
 }
@@ -1119,22 +1119,81 @@ function incGet_(p) {
   if (!e || !p.k || e.tok !== p.k) return { err: 'Link invalid sau expirat.' };
   return { g, L, e };
 }
+// Pagina din link-ul de e-mail: contabilitatea încarcă PDF-ul facturii din GITS; numărul, data, totalul și cumpărătorul se citesc din PDF (pdf.js, în browser)
 function paginaFactura_(p) {
-  const x = incGet_(p); const wrap = h => HtmlService.createHtmlOutput('<div style="font-family:Arial,sans-serif;max-width:540px;margin:20px auto;padding:0 14px;color:#222">' + h + '</div>').setTitle('Factură fiscală – încasare').addMetaTag('viewport', 'width=device-width, initial-scale=1');
+  const x = incGet_(p); const wrap = h => HtmlService.createHtmlOutput('<div style="font-family:Arial,sans-serif;max-width:560px;margin:20px auto;padding:0 14px;color:#222">' + h + '</div>').setTitle('Factură fiscală – încasare').addMetaTag('viewport', 'width=device-width, initial-scale=1');
   if (x.err) return wrap('<p>' + esc_(x.err) + '</p>');
   const r = x.g.r, e = x.e;
-  const sum = '<h2 style="color:#3A4759;margin-bottom:4px">Factură fiscală pentru proforma ' + esc_(e.proforma || r.proformaNr) + '</h2><p style="margin-top:0">' + esc_(r.client) + ' · ' + esc_(r.model) + ' · vânzător ' + esc_(r.vanzator) + '<br>' +
-    INC_TIP[e.tip] + ' încasat: <b>' + esc_(bani_(e.suma, e.moneda)) + '</b> la ' + fdt_(e.data) + (e.platitor ? ', plătit de ' + esc_(e.platitor) : '') + (e.opLink ? ' · <a href="' + e.opLink + '" target="_blank">copia OP</a>' : '') + '</p>';
+  const pf = proformeAll_().find(q => q.numar === (e.proforma || r.proformaNr)) || {};
+  const cump = pf.tip === 'leasing' ? pf.cumparator : r.client;
+  const sum = '<h2 style="color:#3A4759;margin-bottom:4px">Factură fiscală pentru proforma ' + esc_(e.proforma || r.proformaNr) + '</h2><p style="margin-top:0">' + esc_(cump) + ' · ' + esc_(r.model) + ' · vânzător ' + esc_(r.vanzator) + '<br>' +
+    INC_TIP[e.tip] + ' încasat: <b>' + esc_(bani_(e.suma, e.moneda)) + '</b> la ' + fdt_(e.data) + (e.platitor ? ', plătit de ' + esc_(e.platitor) : '') + (e.opLink ? ' · <a href="' + e.opLink + '" target="_blank">copia OP</a>' : '') + (pf.pdfLink ? ' · <a href="' + pf.pdfLink + '" target="_blank">proforma</a>' : '') + '</p>';
   if (e.anulat) return wrap(sum + '<p style="background:#fde8e8;padding:10px;border-radius:6px">Raportarea a fost <b>anulată</b> de ' + esc_(e.anulat.de) + ' (' + esc_(e.anulat.motiv) + '). Nu emiteți factura.</p>');
-  if (e.fact) return wrap(sum + '<p style="background:#e3f2ea;padding:10px;border-radius:6px">Factura a fost deja confirmată: <b>' + esc_(FACT_TIP[e.fact.tip]) + ' ' + esc_(e.fact.nr) + '</b> din ' + fdt_(e.fact.data) + ' (' + esc_(e.fact.de) + ').</p>');
+  if (e.fact) return wrap(sum + '<p style="background:#e3f2ea;padding:10px;border-radius:6px">Factura a fost deja confirmată: <b>' + esc_(FACT_TIP[e.fact.tip]) + ' ' + esc_(e.fact.nr) + '</b> din ' + fdt_(e.fact.data) + ' (' + esc_(e.fact.de) + ')' + (e.fact.pdf ? ' · <a href="' + e.fact.pdf + '" target="_blank">vezi factura</a>' : '') + '.</p>');
   const az = azi(), inp = 'style="width:100%;padding:9px;font-size:15px;box-sizing:border-box;margin-top:4px"';
-  return wrap(sum + '<form id="f" onsubmit="event.preventDefault();var f=this;var d={nr:f.nr.value,id:f.id.value,k:f.k.value,tip:f.tip.value,numar:f.numar.value.trim(),data:f.data.value,de:f.de.value.trim()};if(!d.numar||!d.data){alert(\'Completează numărul și data facturii.\');return}f.querySelector(\'button\').disabled=true;google.script.run.withSuccessHandler(function(m){document.getElementById(\'f\').outerHTML=\'<p style=&quot;background:#e3f2ea;padding:10px;border-radius:6px&quot;>\'+m+\'</p>\'}).withFailureHandler(function(er){f.querySelector(\'button\').disabled=false;alert(er.message||er)}).confirmaFactura(d)">' +
-    '<input type="hidden" name="nr" value="' + esc_(r.nr) + '"><input type="hidden" name="id" value="' + esc_(e.id) + '"><input type="hidden" name="k" value="' + esc_(p.k) + '">' +
-    '<p><b>Tipul facturii emise din GITS</b><br><select name="tip" ' + inp + '><option value="avans"' + (e.factTip === 'avans' ? ' selected' : '') + '>Factură de avans</option><option value="finala"' + (e.factTip === 'finala' ? ' selected' : '') + '>Factură finală</option></select></p>' +
-    '<p><b>Numărul facturii</b><br><input name="numar" required placeholder="ex. ICG 17263" ' + inp + '></p>' +
-    '<p><b>Data facturii</b><br><input name="data" type="date" required max="' + az + '" value="' + az + '" ' + inp + '></p>' +
+  const ctx = { nr: r.nr, id: e.id, k: p.k, suma: Number(e.suma) || 0, moneda: e.moneda, cump: cump || '', cui: pf.tip === 'leasing' ? String(pf.cui || '') : String(r.cui || ''), azi: az };
+  return wrap(sum +
+    '<form id="f">' +
+    '<div style="background:#eef7fb;border:1px solid #b9e3f0;padding:12px;border-radius:8px"><b style="font-size:16px">1. Încarcă factura fiscală (PDF din GITS)</b>' +
+    '<p style="margin:6px 0;color:#555">Numărul, data și totalul facturii se citesc automat din PDF. Tu doar verifici și confirmi.</p>' +
+    '<input type="file" id="pdf" accept="application/pdf,.pdf" style="font-size:15px;width:100%">' +
+    '<div id="cit" style="margin-top:8px"></div></div>' +
+    '<p style="margin-top:16px"><b>2. Verifică datele facturii</b></p>' +
+    '<p><b>Tipul facturii</b><br><select name="tip" ' + inp + '><option value="avans"' + (e.factTip === 'avans' ? ' selected' : '') + '>Factură de avans</option><option value="finala"' + (e.factTip === 'finala' ? ' selected' : '') + '>Factură finală</option></select></p>' +
+    '<p><b>Numărul facturii</b><br><input name="numar" placeholder="se completează din PDF" ' + inp + '></p>' +
+    '<p><b>Data facturii</b><br><input name="data" type="date" max="' + az + '" value="' + az + '" ' + inp + '></p>' +
     '<p><b>Numele tău</b> (opțional)<br><input name="de" placeholder="ex. Adina Cebuc" ' + inp + '></p>' +
-    '<button style="background:#3A4759;color:#fff;border:0;padding:12px 18px;border-radius:6px;font-size:15px">Confirmă factura</button></form>');
+    '<button id="btn" style="background:#3A4759;color:#fff;border:0;padding:12px 18px;border-radius:6px;font-size:15px">Confirmă factura</button></form>' +
+    '<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>' +
+    '<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>' +
+    '<script>var CTX=' + JSON.stringify(ctx).replace(/</g, '\\u003c') + ';' + FACT_JS + '</script>');
+}
+// citirea facturii GITS din PDF (rulează în pagina contabilității) + trimiterea confirmării
+const FACT_JS = String.raw`
+var PDF=null,CIT=null;
+function $f(n){return document.getElementById('f')[n]}
+function pad(x){x=String(x);return x.length<2?'0'+x:x}
+function nr(s){s=String(s||'').replace(/\s/g,'');if(/,\d{1,2}$/.test(s))s=s.replace(/\./g,'').replace(',','.');else s=s.replace(/,/g,'');return parseFloat(s)}
+function bani(v,m){return (v||0).toLocaleString('ro-RO',{minimumFractionDigits:2,maximumFractionDigits:2})+(m==='EUR'?' €':' lei')}
+function norm(s){return String(s||'').toUpperCase().replace(/S\.?\s*R\.?\s*L\.?|S\.?\s*A\.?\b|[^A-Z0-9]/g,'')}
+async function textPdf(buf){var pdf=await pdfjsLib.getDocument({data:buf}).promise,L=[];
+ for(var i=1;i<=pdf.numPages;i++){var pg=await pdf.getPage(i),tc=await pg.getTextContent(),R={};
+  tc.items.forEach(function(it){var y=Math.round(it.transform[5]/3);(R[y]=R[y]||[]).push(it)});
+  Object.keys(R).sort(function(a,b){return b-a}).forEach(function(y){L.push(R[y].sort(function(a,b){return a.transform[4]-b.transform[4]}).map(function(it){return it.str}).join(' ').replace(/\s+/g,' ').trim())})}
+ return L.join('\n')}
+function citeste(t){var o={},m;
+ m=t.match(/Num[aă]r\s*(?:factur[aă])?\s*:?\s*([A-Z]{1,10}[ \-\/]*\d{2,})/i)||t.match(/Factur[aă][^\n]{0,40}?\bnr\.?\s*:?\s*([A-Z]{0,10}[ \-\/]*\d{2,})/i)||t.match(/Seria\s*:?\s*([A-Z]{1,10})\s*nr\.?\s*:?\s*(\d{2,})/i);
+ if(m)o.numar=(m[2]?m[1]+' '+m[2]:m[1]).replace(/\s+/g,' ').trim().toUpperCase();
+ m=t.match(/\bData(?:\s+factur[iă]i|\s+emiterii)?\s*:?\s*(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})/i);if(m)o.data=m[3]+'-'+pad(m[2])+'-'+pad(m[1]);
+ m=t.match(/Total\s+(?:factur[aă]|de\s+plat[aă])\s*:?\s*([\d.,\s]+?)\s*(RON|LEI|EUR)/i);if(m){o.total=nr(m[1]);o.moneda=/EUR/i.test(m[2])?'EUR':'RON'}
+ m=t.match(/Cump[aă]r[aă]tor\s*:\s*([^\n]+)/i);if(m)o.cump=m[1].trim();
+ m=t.match(/CIF\/CNP\s*:?\s*(RO)?\s*(\d{2,10})/i);if(m)o.cui=m[2];
+ o.avans=/\bavans/i.test(t.replace(/Cump[aă]r[aă]tor[^\n]*/i,''));return o}
+document.getElementById('pdf').onchange=async function(){var c=document.getElementById('cit'),f=this.files[0];PDF=null;CIT=null;if(!f)return;
+ if(f.size>10*1024*1024){c.innerHTML='<p style="color:#b00">Fișierul este prea mare (maxim 10 MB).</p>';return}
+ c.innerHTML='<p style="color:#555">Se citește factura…</p>';
+ try{var buf=await f.arrayBuffer();var b=new Uint8Array(buf),s='';for(var i=0;i<b.length;i+=32768)s+=String.fromCharCode.apply(null,b.subarray(i,i+32768));PDF={b64:btoa(s),name:f.name};
+  var o=citeste(await textPdf(buf.slice(0)));CIT=o;var w=[];
+  if(o.numar)$f('numar').value=o.numar;if(o.data)$f('data').value=o.data;if(o.avans)$f('tip').value='avans';
+  if(!o.numar)w.push('Nu am găsit numărul facturii în PDF – scrie-l mai jos.');
+  if(!o.data)w.push('Nu am găsit data facturii – verific-o mai jos.');
+  if(o.total&&o.moneda===CTX.moneda&&Math.abs(o.total-CTX.suma)>1)w.push('Totalul facturii ('+bani(o.total,o.moneda)+') diferă de suma încasată ('+bani(CTX.suma,CTX.moneda)+'). Verifică dacă e factura corectă.');
+  var cuiC=String(CTX.cui||'').replace(/\D/g,'');
+  if(o.cui&&cuiC&&o.cui!==cuiC)w.push('CIF-ul cumpărătorului din factură ('+o.cui+') nu este cel al clientului din ofertă ('+CTX.cui+').');
+  else if(!cuiC&&o.cump&&CTX.cump&&norm(o.cump).indexOf(norm(CTX.cump).slice(0,8))<0&&norm(CTX.cump).indexOf(norm(o.cump).slice(0,8))<0)w.push('Cumpărătorul din factură („'+o.cump+'”) pare altul decât „'+CTX.cump+'”.');
+  c.innerHTML='<div style="background:#e3f2ea;padding:10px;border-radius:6px">✓ Citit din factură: <b>'+(o.numar||'–')+'</b> · data <b>'+(o.data?o.data.split('-').reverse().join('.'):'–')+'</b>'+(o.total?' · total <b>'+bani(o.total,o.moneda)+'</b>':'')+(o.cump?'<br>Cumpărător: '+o.cump.replace(/</g,'&lt;'):'')+'</div>'+w.map(function(x){return '<p style="background:#fff3d6;padding:8px 10px;border-radius:6px;margin:6px 0">⚠ '+x.replace(/</g,'&lt;')+'</p>'}).join('')}
+ catch(er){c.innerHTML='<p style="background:#fff3d6;padding:8px 10px;border-radius:6px">Nu am putut citi textul din PDF ('+String(er.message||er).replace(/</g,'&lt;')+'). Factura se atașează oricum; completează numărul și data mai jos.</p>'}};
+document.getElementById('f').onsubmit=function(ev){ev.preventDefault();var d={nr:CTX.nr,id:CTX.id,k:CTX.k,tip:$f('tip').value,numar:$f('numar').value.trim(),data:$f('data').value,de:$f('de').value.trim(),pdf:PDF&&PDF.b64,pdfName:PDF&&PDF.name,citit:CIT};
+ if(!d.pdf&&!confirm('Nu ai încărcat PDF-ul facturii. Confirmi doar cu numărul și data?'))return;
+ if(!d.numar||!d.data){alert('Completează numărul și data facturii.');return}
+ var bt=document.getElementById('btn');bt.disabled=true;bt.textContent='Se trimite…';
+ google.script.run.withSuccessHandler(function(m){document.getElementById('f').outerHTML='<p style="background:#e3f2ea;padding:10px;border-radius:6px">'+m+'</p>'}).withFailureHandler(function(er){bt.disabled=false;bt.textContent='Confirmă factura';alert(er.message||er)}).confirmaFactura(d)};
+`;
+const FACT_FOLDER = 'Facturi fiscale (GITS)';
+function factFolder_() {
+  const id = PROPS.getProperty('FACT_FOLDER_ID');
+  if (id) { try { return DriveApp.getFolderById(id); } catch (e) {} }
+  const f = folder_().createFolder(FACT_FOLDER); PROPS.setProperty('FACT_FOLDER_ID', f.getId()); return f;
 }
 function confirmaFactura(d) {
   const lock = LockService.getScriptLock(); lock.waitLock(20000);
@@ -1146,15 +1205,27 @@ function confirmaFactura(d) {
     const tip = d.tip === 'finala' ? 'finala' : 'avans', numar = str_(d.numar, 60), de = str_(d.de, 60) || 'Contabilitate';
     if (!numar) throw new Error('Completează numărul facturii');
     if (!validDate_(d.data) || d.data > azi()) throw new Error('Data facturii este invalidă');
-    e.fact = { tip: tip, nr: numar, data: d.data, de: de, la: nowIso() };
+    // PDF-ul facturii (încărcat de contabilitate): în Drive, cu link de vizualizare; vânzătorul îl primește atașat
+    let blob = null, link = '';
+    if (d.pdf) {
+      const bytes = Utilities.base64Decode(String(d.pdf));
+      if (bytes.length > 10 * 1024 * 1024) throw new Error('PDF-ul facturii este prea mare (maxim 10 MB)');
+      blob = Utilities.newBlob(bytes, 'application/pdf', ('Factura ' + numar + ' ' + (r.client || '')).replace(/[\\/:*?"<>|]+/g, ' ').trim() + '.pdf');
+      const f = factFolder_().createFile(blob);
+      try { f.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); } catch (x) { Logger.log('factura sharing: ' + x); }
+      link = f.getUrl();
+    }
+    const c = d.citit || {};
+    e.fact = { tip: tip, nr: numar, data: d.data, de: de, la: nowIso(), pdf: link, citit: !!(c.numar && c.numar === numar), total: num_(c.total) || '', moneda: c.moneda || '' };
     if (tip === 'avans' && !r.facturaAvansNr) { r.facturaAvansNr = numar; r.facturaAvansData = d.data; }
     if (tip === 'finala' && !r.facturaFinalaNr) { r.facturaFinalaNr = numar; r.facturaFinalaData = d.data; }
     r.incasari = JSON.stringify(x.L); r.actualizat = nowIso(); writeRow_(x.g.sh, r);
     const txt = (tip === 'finala' ? 'Factură finală ' : 'Factură de avans ') + numar + ' din ' + fdt_(d.data);
-    hist_(r.nr, 'factura', de, txt + ' emisă din GITS pentru încasarea de ' + bani_(e.suma, e.moneda) + ' din ' + fdt_(e.data));
+    hist_(r.nr, 'factura', de, txt + ' emisă din GITS pentru încasarea de ' + bani_(e.suma, e.moneda) + ' din ' + fdt_(e.data) + (link ? ' · PDF încărcat' + (e.fact.citit ? ', date citite din factură' : '') : ''));
     mail_(r.emailVanzator, txt + ' – ' + r.client + ' (' + (e.proforma || r.proformaNr) + ')',
-      '<p>Contabilitatea (' + esc_(de) + ') a emis din GITS <b>' + esc_(txt) + '</b> pentru încasarea de <b>' + esc_(bani_(e.suma, e.moneda)) + '</b> din ' + fdt_(e.data) + ' (proforma ' + esc_(e.proforma || r.proformaNr) + ').</p>' + rez_(r), OFERTA_NOUA_CATRE);
-    return '✓ Mulțumim! ' + esc_(txt) + ' a fost înregistrată. Vânzătorul și administratorii au primit e-mail.';
+      '<p>Contabilitatea (' + esc_(de) + ') a emis din GITS <b>' + esc_(txt) + '</b> pentru încasarea de <b>' + esc_(bani_(e.suma, e.moneda)) + '</b> din ' + fdt_(e.data) + ' (proforma ' + esc_(e.proforma || r.proformaNr) + ').</p>' +
+      (link ? '<p>Factura este atașată la acest e-mail · <a href="' + link + '">vezi factura</a>. O poți trimite clientului.</p>' : '') + rez_(r), OFERTA_NOUA_CATRE, blob ? [blob] : null);
+    return '✓ Mulțumim! ' + esc_(txt) + ' a fost înregistrată' + (link ? ', iar PDF-ul a fost salvat' : '') + '. Vânzătorul' + (link ? ' (cu factura atașată)' : '') + ' și administratorii au primit e-mail.';
   } finally { lock.releaseLock(); }
 }
 
