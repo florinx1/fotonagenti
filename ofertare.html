@@ -410,7 +410,7 @@ input:focus,select:focus,textarea:focus{border-color:#05C3DE;box-shadow:0 0 0 3p
 <div class="grid2">
 <div class="card"><div class="sect">Oferte pe etape</div><div class="bars" id="rFun"></div></div>
 <div class="card"><div class="sect">Oferte pe lună</div><div class="lg2"><span><i style="background:#b9c3cf"></i>Oferte</span><span><i style="background:var(--brand)"></i>Comenzi</span></div><div class="bars" id="rMonth"></div></div>
-<div class="card"><div class="sect">Pe model</div><table class="lines" id="rMd" style="width:100%"></table></div>
+<div class="card" style="overflow:auto"><div class="sect">Pe model</div><table class="lines" id="rMd" style="width:100%"></table></div>
 <div class="card"><div class="sect">Motive oferte pierdute</div><div class="bars" id="rLost"></div></div>
 <div class="card" style="grid-column:1/-1;overflow:auto"><div class="sect">Comisioane</div><table class="lines" id="rCom" style="width:100%"></table></div>
 </div>
@@ -3947,16 +3947,18 @@ async function pfPdf(P){const box=document.createElement('div');box.style.cssTex
 /* ----- rapoarte ----- */
 const pctf=x=>x==null?'–':(Math.round(x*1000)/10).toLocaleString('ro-RO')+'%';
 const sumv=(a,f)=>a.reduce((s,r)=>s+(+(f?f(r):r.totalCuTVA)||0),0);
+/* raportul numără vehicule, nu doar oferte: o ofertă poate avea mai multe unități (proformă / serii); totalul din ofertă e pentru o unitate */
+const uni=r=>Math.max(unitOf(r),vinsOf(r).length),sumu=a=>a.reduce((s,r)=>s+uni(r),0),valu=r=>(+r.totalCuTVA||0)*uni(r),veh=n=>n+(n===1?' vehicul':' vehicule');
 function cnt(rows){const won_=rows.filter(won),lost=rows.filter(r=>['pierduta','anulata'].includes(r.etapa)),exp=rows.filter(r=>stg(r)==='expirata'),open=rows.filter(r=>isOpen(r)&&stg(r)!=='expirata');
  const closed=won_.length+lost.length+exp.length;const com=rows.filter(r=>r.comision!==''&&r.comision!=null);
- return{n:rows.length,won:won_,lost,exp,open,closed,rate:closed?won_.length/closed:null,val:sumv(rows),wonVal:sumv(won_),openVal:sumv(open),com:sumv(com,r=>r.comision),comPaid:sumv(com.filter(r=>r.comisionPlatit),r=>r.comision)}}
+ return{n:rows.length,won:won_,lost,exp,open,closed,rate:closed?won_.length/closed:null,wonU:sumu(won_),livU:sumu(rows.filter(r=>r.etapa==='finalizata')),val:sumv(rows,valu),wonVal:sumv(won_,valu),openVal:sumv(open,valu),com:sumv(com,r=>r.comision),comPaid:sumv(com.filter(r=>r.comisionPlatit),r=>r.comision)}}
 function days(r,a,b){const t=e=>{const h=(r.ist||[]).find(x=>x.etapa===e);return h?new Date(h.data):null};const x=a==='data'?new Date(r.data):t(a),y=t(b);return x&&y?(y-x)/864e5:null}
 function avg(a){a=a.filter(x=>x!=null&&x>=0);return a.length?a.reduce((s,x)=>s+x,0)/a.length:null}
 function renderRep(){const adm=isAdm()||isOp();const per=$('rper').value,vz=adm?$('rvz').value:'',md=$('rmd').value;
  $('rvzW').classList.toggle('hide',!adm);$('repSub').textContent=adm?'Performanța echipei. Rata de succes = comenzi (avans încasat) din ofertele închise (comenzi + pierdute + expirate).':'Rezultatele tale. Rata de succes = comenzi (avans încasat) din ofertele tale închise.';
  const rows=ROWS.filter(r=>inPer(r,per)&&(!vz||r.vanzator===vz)&&(!md||r.model===md));const c=cnt(rows);
  const pend=rows.filter(r=>r.etapa==='cerere'||r.etapa==='avans').length;
- const k=[['Oferte emise',c.n,eur(c.val)+' cu TVA'],['Rata de succes',pctf(c.rate),c.won.length+' comenzi din '+c.closed+' închise'],['Comenzi (avans încasat)',c.won.length,eur(c.wonVal)],
+ const k=[['Oferte emise',c.n,eur(c.val)+' cu TVA'],['Rata de succes',pctf(c.rate),c.won.length+' comenzi din '+c.closed+' închise'],['Vehicule vândute (avans încasat)',c.wonU,'din '+c.won.length+(c.won.length===1?' comandă':' comenzi')+' · '+eur(c.wonVal)+' cu TVA'],['Vehicule livrate',c.livU,'din '+veh(c.wonU)+' vândute'],
   ['În lucru',c.open.length,eur(c.openVal)],['Pierdute / anulate',c.lost.length,''],['Expirate fără răspuns',c.exp.length,'cer feedback'],
   [adm?'De alocat serie':'Așteaptă alocare',pend,pend?(adm?'avans încasat, de alocat din stoc':'la administrator'):'nicio cerere'],
   [adm?'Comisioane':'Comisionul meu',eur(c.com),'plătit '+eur(c.comPaid)+' · de plătit '+eur(c.com-c.comPaid)],
@@ -3964,8 +3966,8 @@ function renderRep(){const adm=isAdm()||isOp();const per=$('rper').value,vz=adm?
   ['Avans → livrare',avg(rows.map(r=>days(r,'avans','finalizata')))==null?'–':Math.round(avg(rows.map(r=>days(r,'avans','finalizata'))))+' zile','medie']];
  renderPfRep(vz,md);
  $('kpis').innerHTML=k.map(([l,v,s])=>'<div class="kpi"><div class="l">'+l+'</div><div class="v">'+v+'</div><div class="s">'+s+'</div></div>').join('');
- const fk=['ofertata','negociere','aprobare','respinsa','proforma','avans','cerere','alocata','incarcat','acte','pdi','finalizata','pierduta','anulata'];const fc={};rows.forEach(r=>{fc[r.etapa]=(fc[r.etapa]||0)+1});const fmx=Math.max(1,...fk.map(x=>fc[x]||0));
- $('rFun').innerHTML=fk.map(x=>'<div class="row"><span>'+esc(ET[x].l)+'</span><div class="trk"><div class="b2" style="width:'+((fc[x]||0)/fmx*100)+'%;background:'+(['pierduta','anulata'].includes(x)?'#9b1c1c':WON.includes(x)?'var(--ok)':'var(--brand)')+'"></div></div><span>'+(fc[x]||0)+'</span></div>').join('');
+ const fk=['ofertata','negociere','aprobare','respinsa','proforma','avans','cerere','alocata','incarcat','acte','pdi','finalizata','pierduta','anulata'];const fc={},fu={};rows.forEach(r=>{fc[r.etapa]=(fc[r.etapa]||0)+1;fu[r.etapa]=(fu[r.etapa]||0)+uni(r)});const fmx=Math.max(1,...fk.map(x=>fc[x]||0));
+ $('rFun').innerHTML=fk.map(x=>'<div class="row"><span>'+esc(ET[x].l)+(fu[x]>fc[x]?' <span class="hint">('+veh(fu[x])+')</span>':'')+'</span><div class="trk"><div class="b2" style="width:'+((fc[x]||0)/fmx*100)+'%;background:'+(['pierduta','anulata'].includes(x)?'#9b1c1c':WON.includes(x)?'var(--ok)':'var(--brand)')+'"></div></div><span>'+(fc[x]||0)+'</span></div>').join('');
  const months={};rows.forEach(r=>{const kk=(r.data||'').slice(0,7);if(!kk)return;months[kk]=months[kk]||{n:0,w:0};months[kk].n++;if(won(r))months[kk].w++});
  const mk=Object.keys(months).sort().slice(-12),mx=Math.max(1,...mk.map(x=>months[x].n));const ln=['ian','feb','mar','apr','mai','iun','iul','aug','sep','oct','nov','dec'];
  $('rMonth').innerHTML=mk.length?mk.map(x=>'<div class="row"><span>'+ln[+x.slice(5)-1]+' '+x.slice(0,4)+'</span><div class="trk"><div class="b1" style="width:'+(months[x].n/mx*100)+'%"></div><div class="b2" style="width:'+(months[x].w/mx*100)+'%"></div></div><span>'+months[x].w+' / '+months[x].n+'</span></div>').join(''):'<div class="hint">Nicio ofertă în perioada aleasă.</div>';
@@ -3973,10 +3975,10 @@ function renderRep(){const adm=isAdm()||isOp();const per=$('rper').value,vz=adm?
  const R=x=>'<td style="text-align:right">'+x+'</td>';
  renderPriceLevels(rows);
  $('cVz').classList.toggle('hide',!adm);
- if(adm){const g=grp('vanzator');$('rVz').innerHTML='<tr><td class="hint">Vânzător</td>'+['Oferte','Comenzi','Rată','Valoare comenzi','Pierdute','Expirate','Comision','De plătit'].map(x=>'<td class="hint" style="text-align:right">'+x+'</td>').join('')+'</tr>'+
-  (g.length?g.map(([kk,c])=>'<tr><td>'+esc(kk)+'</td>'+R(c.n)+R(c.won.length)+R('<b>'+pctf(c.rate)+'</b>')+R(eur(c.wonVal))+R(c.lost.length)+R(c.exp.length)+R(eur(c.com))+R(eur(c.com-c.comPaid))+'</tr>').join(''):'<tr><td colspan="9" class="hint">–</td></tr>')}
- const gm=grp('model');$('rMd').innerHTML='<tr><td class="hint">Model</td><td class="hint" style="text-align:right">Oferte</td><td class="hint" style="text-align:right">Comenzi</td><td class="hint" style="text-align:right">Rată</td><td class="hint" style="text-align:right">Valoare comenzi</td></tr>'+
-  (gm.length?gm.map(([kk,c])=>'<tr><td>'+esc(kk)+'</td>'+R(c.n)+R(c.won.length)+R('<b>'+pctf(c.rate)+'</b>')+R(eur(c.wonVal))+'</tr>').join(''):'<tr><td colspan="5" class="hint">–</td></tr>');
+ if(adm){const g=grp('vanzator');$('rVz').innerHTML='<tr><td class="hint">Vânzător</td>'+['Oferte','Comenzi','Vehicule vândute','Livrate','Rată','Valoare comenzi','Pierdute','Expirate','Comision','De plătit'].map(x=>'<td class="hint" style="text-align:right">'+x+'</td>').join('')+'</tr>'+
+  (g.length?g.map(([kk,c])=>'<tr><td>'+esc(kk)+'</td>'+R(c.n)+R(c.won.length)+R('<b>'+c.wonU+'</b>')+R(c.livU)+R('<b>'+pctf(c.rate)+'</b>')+R(eur(c.wonVal))+R(c.lost.length)+R(c.exp.length)+R(eur(c.com))+R(eur(c.com-c.comPaid))+'</tr>').join(''):'<tr><td colspan="11" class="hint">–</td></tr>')}
+ const gm=grp('model');$('rMd').innerHTML='<tr><td class="hint">Model</td><td class="hint" style="text-align:right">Oferte</td><td class="hint" style="text-align:right">Comenzi</td><td class="hint" style="text-align:right">Vehicule vândute</td><td class="hint" style="text-align:right">Livrate</td><td class="hint" style="text-align:right">Rată</td><td class="hint" style="text-align:right">Valoare comenzi</td></tr>'+
+  (gm.length?gm.map(([kk,c])=>'<tr><td>'+esc(kk)+'</td>'+R(c.n)+R(c.won.length)+R('<b>'+c.wonU+'</b>')+R(c.livU)+R('<b>'+pctf(c.rate)+'</b>')+R(eur(c.wonVal))+'</tr>').join(''):'<tr><td colspan="7" class="hint">–</td></tr>');
  const cr=rows.filter(r=>r.comision!==''&&r.comision!=null).sort((a,b)=>(b.nr||'').localeCompare(a.nr||''));
  $('rCom').innerHTML='<tr><td class="hint">Ofertă</td>'+(adm?'<td class="hint">Vânzător</td>':'')+'<td class="hint">Client</td><td class="hint" style="text-align:right">Comision</td><td class="hint" style="text-align:right">Stare</td></tr>'+
   (cr.length?cr.map(r=>'<tr><td>'+esc(r.nr)+'</td>'+(adm?'<td>'+esc(r.vanzator)+'</td>':'')+'<td>'+esc(r.client)+'</td>'+R(eur(+r.comision))+R(r.comisionPlatit?'plătit '+fdt(r.comisionPlatit):'<b>de plătit</b>')+'</tr>').join(''):'<tr><td colspan="5" class="hint">Niciun comision stabilit în perioada aleasă.</td></tr>');
