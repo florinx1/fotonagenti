@@ -1192,9 +1192,10 @@ function mementoFacturi() {
     if (mod) { r.incasari = JSON.stringify(L); writeRow_(g.sh, r); }
   });
   // vehicule livrate, fără factură finală: un memento pe zi pentru fiecare comandă, până are factură fiecare serie
+  // (fără „la” = livrat înainte de evidența pe vehicul: facturile au fost emise atunci, nu se trimite memento)
   g.rows.forEach(r => {
     if (!avOk_(r) || ['pierduta','anulata'].indexOf(r.etapa) >= 0) return;
-    const V = vehs_(r), f = vehDeFacturat_(r, V).filter(v => zi(v.liv.la) < today && zi(v.mem) < today); if (!f.length) return;
+    const V = vehs_(r), f = vehDeFacturat_(r, V).filter(v => v.liv.la && zi(v.liv.la) < today && zi(v.mem) < today); if (!f.length) return;
     vehMail_(r, V, f, 1); f.forEach(v => { v.mem = nowIso(); }); setVins_(r, V); writeRow_(g.sh, r);
   });
 }
